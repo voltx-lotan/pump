@@ -1,0 +1,1376 @@
+// שכבת התצוגה והאינטראקציה
+const $ = sel => document.querySelector(sel);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const ui = {
+  tab: 'home',
+  stack: [],          // מסכים שנפתחו מעל הלשונית
+  draft: null,        // טיוטה בעריכת תבנית או אימון מההיסטוריה
+  sheet: null,
+  calendar: new Date(),
+  exMetric: null,
+  routineSeg: 'mine',
+  exRoot: { q: '', muscle: '', equip: '' },   // חיפוש בלשונית התרגילים
+  progMetric: 'volume', progPeriod: '3m', progEx: null,
+  tip: null
+};
+
+// ---------- פורמט ----------
+const fmtNum = n => round(n, 1).toLocaleString('en-US');
+const fmtKg = n => `${fmtNum(n)} ק"ג`;
+const fmtDate = ts => new Date(ts).toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' });
+const fmtShort = ts => new Date(ts).toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' });
+function fmtClock(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  const p = n => String(n).padStart(2, '0');
+  return h ? `${h}:${p(m)}:${p(s)}` : `${m}:${p(s)}`;
+}
+function fmtDuration(ms) {
+  const m = Math.round(ms / 60000);
+  return m < 60 ? `${m} דק'` : `${Math.floor(m / 60)} ש' ${m % 60} דק'`;
+}
+function setLabel(s, type) {
+  if (type === 'time') return fmtClock(num(s.t));
+  if (type === 'bw') return `× ${num(s.r)}`;
+  return `${fmtNum(num(s.w))} kg × ${num(s.r)}`;
+}
+
+const ICONS = {
+  home: '<path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  dumbbell: '<path d="M6 6v12M3 9v6M18 6v12M21 9v6M6 12h12"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  dots: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
+  back: '<path d="m9 5 7 7-7 7"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>',
+  tv: '<rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  play: '<path d="M8 5.5v13l10.5-6.5z"/>',
+  list: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M9 10h6M9 14h6M9 18h3"/>',
+  book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5zM4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/>',
+  chart: '<path d="M4 20h16M7 16v-4M12 16V8M17 16v-7"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+  folder: '<path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>'
+};
+const icon = n => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+const avatar = ex => `<span class="avatar">${esc(ex.name.trim().charAt(0).toUpperCase())}</span>`;
+
+// ---------- ניווט ----------
+const page = () => ui.stack[ui.stack.length - 1] || null;
+
+function push(name, params = {}) {
+  ui.stack.push({ name, ...params });
+  history.pushState({ depth: ui.stack.length }, '');
+  render(true);
+}
+function back() {
+  if (ui.stack.length) history.back();
+}
+window.addEventListener('popstate', () => {
+  if (ui.sheet) {
+    // כפתור "חזור" סוגר קודם חלון פתוח
+    closeSheet();
+    history.pushState({ depth: ui.stack.length }, '');
+    return;
+  }
+  const left = ui.stack.pop();
+  if (left && (left.name === 'routine' || left.name === 'edit')) ui.draft = null;
+  render(true);
+});
+// מחליף את המסך העליון (למשל: סיום אימון -> סיכום)
+function replacePage(name, params = {}) {
+  ui.stack[ui.stack.length - 1] = { name, ...params };
+  render(true);
+}
+
+// ---------- רינדור ----------
+function render(toTop = false) {
+  const y = window.scrollY;
+  const p = page();
+  ui.tip = null;
+  const views = { active: editorView, routine: editorView, edit: editorView, detail: detailView,
+    exercise: exerciseView, exercises: exercisesView, settings: settingsView, summary: summaryView };
+  const tabs = { home: homeView, routines: routinesView, exercises: () => exercisesView(ui.exRoot), history: historyView, progress: progressView };
+  if (!tabs[ui.tab]) ui.tab = 'home';
+  $('#screen').innerHTML = p ? views[p.name](p) : tabs[ui.tab]();
+  renderDock();
+  window.scrollTo(0, toTop ? 0 : y);
+}
+
+function renderDock() {
+  const p = page();
+  let html = '';
+  if (restOn()) {
+    html += `<div class="restbar" role="timer" aria-label="טיימר מנוחה">
+      <button class="open" data-act="rest-open" aria-label="פתח את טיימר המנוחה">${ring(13)}
+        <span>${rest.paused ? 'מושהה' : 'מנוחה'}</span><strong id="restClock" class="ltr"></strong></button>
+      <button class="btn small" data-act="rest-add" data-sec="30"><span class="ltr">+30s</span></button>
+      <button class="btn small ghost" data-act="rest-skip">דלג</button>
+    </div>`;
+  }
+  if (db.active && (!p || p.name !== 'active')) {
+    html += `<button class="mini" data-act="resume">
+      <span class="live"></span>
+      <span class="grow"><b>${esc(db.active.name)}</b><small id="miniClock" class="ltr"></small></span>
+      <span class="link">המשך אימון</span></button>`;
+  }
+  if (!p) {
+    const tab = (id, ic, label) =>
+      `<button class="tab ${ui.tab === id ? 'on' : ''}" data-act="tab" data-tab="${id}" ${ui.tab === id ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></button>`;
+    html += `<nav class="tabs" aria-label="ניווט ראשי">${tab('home', 'dumbbell', 'אימון')}${tab('routines', 'list', 'תבניות')}${tab('exercises', 'book', 'תרגילים')}${tab('history', 'calendar', 'היסטוריה')}${tab('progress', 'chart', 'התקדמות')}</nav>`;
+  }
+  $('#dock').innerHTML = html;
+  document.body.style.setProperty('--dock', $('#dock').offsetHeight + 'px');
+  tick();
+}
+
+const header = (title, action = '', showBack = true) => `<header class="top">
+  ${showBack ? `<button class="iconbtn" data-act="back" aria-label="חזרה">${icon('back')}</button>` : ''}
+  <h1>${esc(title)}</h1>${action}</header>`;
+
+const empty = (title, text) => `<div class="empty">${icon('dumbbell')}<b>${title}</b><p>${text}</p></div>`;
+
+const stat = (label, value, id = '') =>
+  `<div class="stat"><small>${label}</small><b ${id ? `id="${id}"` : ''}>${value}</b></div>`;
+
+// ---------- לשונית בית ----------
+function workoutCard(w) {
+  const records = workoutRecords(w).length;
+  const rows = w.items.slice(0, 3).map(i => {
+    const ex = getExercise(i.ex);
+    return `<li>${avatar(ex)}<span><bdi>${i.sets.length} × ${esc(ex.name)}</bdi></span></li>`;
+  }).join('');
+  return `<article class="card tappable" data-act="open-workout" data-id="${esc(w.id)}" tabindex="0">
+    <h2>${esc(w.name)}</h2>
+    <small>${fmtDate(w.start)}</small>
+    <div class="stats">
+      ${stat('משך', fmtDuration(w.end - w.start))}
+      ${stat('נפח', fmtKg(workoutVolume(w)))}
+      ${stat('סטים', workoutSets(w))}
+      ${records ? stat('שיאים', '🏆 ' + records) : ''}
+    </div>
+    <ul class="exlist">${rows}</ul>
+    ${w.items.length > 3 ? `<small>ועוד ${w.items.length - 3} תרגילים</small>` : ''}
+  </article>`;
+}
+
+// נקודת סטטוס של החיבור למסך חדר הכושר (החיבור עצמו ב-screen.js, שנטען אחרי הקובץ הזה)
+const screenDot = () => (db.settings.screenCode ? `<span class="screen-dot s-${window.screenLink?.status || 'off'}"></span>` : '');
+const chevron = `<span class="flip chev">${icon('back')}</span>`;
+const listRow = (act, id, title, meta) => `<button class="listrow" data-act="${act}" data-id="${esc(id)}">
+    <span class="grow"><b><bdi>${esc(title)}</bdi></b><small>${meta}</small></span>${chevron}</button>`;
+
+// ---------- לשונית אימון (בית) ----------
+function homeView() {
+  const recent = sortedWorkouts().slice(0, 4);
+  const week = weeklyStats(1)[0];
+  const trained = new Set(db.workouts.map(w => new Date(w.start).toDateString()));
+  const today = new Date().toDateString();
+  const days = 'אבגדהוש'.split('').map((d, k) => {
+    const date = new Date(week.start);
+    date.setDate(date.getDate() + k);
+    const key = date.toDateString(), on = trained.has(key);
+    return `<div class="wday ${on ? 'on' : ''} ${key === today ? 'today' : ''}" aria-label="${date.toLocaleDateString('he-IL', { weekday: 'long' })}${on ? ': היה אימון' : ''}">
+      <small>${d}</small><span>${on ? icon('check') : ''}</span></div>`;
+  }).join('');
+
+  return `<header class="top"><h1>אימון</h1>
+      <button class="iconbtn" data-act="screen-open" aria-label="מסך חדר כושר">${icon('tv')}${screenDot()}</button>
+      <button class="iconbtn" data-act="tab" data-tab="history" aria-label="היסטוריה ולוח שנה">${icon('calendar')}</button>
+      <button class="iconbtn" data-act="open-settings" aria-label="פרופיל והגדרות">${icon('user')}</button></header>
+    ${db.active
+      ? `<button class="btn primary block big" data-act="resume">${icon('play')} המשך אימון</button>`
+      : `<button class="btn primary block big" data-act="start-menu">${icon('play')} התחל אימון</button>`}
+    <div class="card">
+      <div class="row"><h2 class="grow">השבוע</h2>${weekStreak() ? `<small>🔥 רצף של ${weekStreak()} שבועות</small>` : ''}</div>
+      <small>${week.workouts} אימונים · ${fmtKg(week.volume)} · ${week.sets} סטים</small>
+      <div class="wdays">${days}</div>
+    </div>
+    <div class="section"><h3>אימונים אחרונים</h3>${recent.length ? '<button class="btn ghost small" data-act="tab" data-tab="history">הכל</button>' : ''}</div>
+    ${recent.length
+      ? `<div class="list">${recent.map(w => listRow('open-workout', w.id, w.name,
+          `${fmtDate(w.start)} · ${fmtDuration(w.end - w.start)} · ${workoutSets(w)} סטים`)).join('')}</div>`
+      : empty('עוד אין אימונים', 'לחץ על "התחל אימון" כדי לתעד את האימון הראשון שלך.')}`;
+}
+
+// ---------- לשונית תבניות ----------
+const routineCard = r => `<article class="card">
+    <div class="row"><h2 class="grow">${esc(r.name)}</h2>
+      <button class="iconbtn" data-act="routine-menu" data-id="${esc(r.id)}" aria-label="אפשרויות לתבנית">${icon('dots')}</button></div>
+    <small>${routineMuscles(r)} · ${r.items.length} תרגילים</small>
+    <p class="muted"><bdi>${r.items.map(i => esc(getExercise(i.ex).name)).join(', ')}</bdi></p>
+    <button class="btn primary block" data-act="start-routine" data-id="${esc(r.id)}">התחל אימון</button>
+  </article>`;
+
+// השרירים העיקריים בתבנית, לפי מספר הסטים
+function routineMuscles(r) {
+  const n = {};
+  for (const i of r.items) { const m = getExercise(i.ex).muscle; n[m] = (n[m] || 0) + i.sets.length; }
+  return Object.keys(n).sort((a, b) => n[b] - n[a]).slice(0, 3).map(m => MUSCLES[m] || m).join(', ');
+}
+
+const folderOf = r => db.folders.find(f => f.id === r.folder) || null;
+
+function routinesView() {
+  const seg = `<div class="seg" role="tablist">
+      <button role="tab" aria-selected="${ui.routineSeg !== 'ready'}" class="${ui.routineSeg !== 'ready' ? 'on' : ''}" data-act="routine-seg" data-v="mine">התבניות שלי</button>
+      <button role="tab" aria-selected="${ui.routineSeg === 'ready'}" class="${ui.routineSeg === 'ready' ? 'on' : ''}" data-act="routine-seg" data-v="ready">תבניות מוכנות</button></div>`;
+  const top = header('תבניות', `<button class="iconbtn" data-act="new-routine" aria-label="תבנית חדשה">${icon('plus')}</button>`, false) + seg;
+
+  if (ui.routineSeg === 'ready') {
+    return top + '<p class="muted">נקודת התחלה. החזרות הן יעד, ואת המשקל ממלאים באימון.</p>' + READY_ROUTINES.map(r => {
+      const full = readyToRoutine(r);
+      return `<article class="card">
+        <h2>${esc(r.name)}</h2>
+        <small>${routineMuscles(full)} · ${r.items.length} תרגילים</small>
+        <p class="muted"><bdi>${full.items.map(i => esc(getExercise(i.ex).name)).join(', ')}</bdi></p>
+        <div class="grid2">
+          <button class="btn" data-act="copy-ready" data-id="${r.id}">הוסף לתבניות שלי</button>
+          <button class="btn primary" data-act="start-ready" data-id="${r.id}">התחל אימון</button>
+        </div></article>`;
+    }).join('');
+  }
+  return top + myRoutines();
+}
+
+function myRoutines() {
+  const folders = db.folders.map(f => {
+    const list = db.routines.filter(r => r.folder === f.id);
+    return `<div class="folder ${f.closed ? 'closed' : ''}">
+        <button class="grow" data-act="toggle-folder" data-id="${esc(f.id)}" aria-expanded="${!f.closed}">${icon('down')}<bdi>${esc(f.name)}</bdi><span class="count">(${list.length})</span></button>
+        <button class="iconbtn" data-act="folder-menu" data-id="${esc(f.id)}" aria-label="אפשרויות תיקייה">${icon('dots')}</button>
+      </div>
+      ${f.closed ? '' : list.map(routineCard).join('') || '<p class="muted">התיקייה ריקה. העבר אליה תבנית מתפריט התבנית.</p>'}`;
+  }).join('');
+  const loose = db.routines.filter(r => !folderOf(r));
+  const looseHtml = loose.length
+    ? (db.folders.length ? '<div class="section"><h3>ללא תיקייה</h3></div>' : '') + loose.map(routineCard).join('')
+    : '';
+
+  return `<div class="grid2">
+      <button class="btn" data-act="new-routine">${icon('plus')} תבנית חדשה</button>
+      <button class="btn" data-act="new-folder">${icon('folder')} תיקייה חדשה</button>
+    </div>
+    ${db.routines.length || db.folders.length ? folders + looseHtml
+      : empty('אין תבניות עדיין', 'בנה תבנית פעם אחת והתחל אותה בלחיצה, או בחר אחת מ"תבניות מוכנות".')}`;
+}
+
+// חלון קטן עם שדה טקסט אחד (שם תיקייה)
+function promptSheet(title, value, okLabel, onSave) {
+  openSheet({
+    onSave,
+    html: `<h2>${esc(title)}</h2>
+      <input id="promptInput" class="search" maxlength="40" value="${esc(value)}" aria-label="שם">
+      <button class="btn primary block" data-act="prompt-save">${esc(okLabel)}</button>
+      <button class="btn block" data-act="close-sheet">ביטול</button>`
+  });
+  $('#promptInput').focus();
+}
+
+// ---------- עורך אימון / תבנית ----------
+const editorMode = () => page().name;
+const editorData = () => (editorMode() === 'active' ? db.active : ui.draft);
+const persistEditor = () => { if (editorMode() === 'active') save(); };
+
+function editorView(p) {
+  const mode = p.name;
+  const data = mode === 'active' ? db.active : ui.draft;
+  if (!data) return header('אימון') + empty('אין אימון פעיל', '');
+
+  const saveLabel = mode === 'active' ? 'סיים' : 'שמור';
+  const title = mode === 'active' ? 'אימון' : mode === 'routine' ? 'תבנית' : 'עריכת אימון';
+  let html;
+
+  if (mode === 'active') {
+    // כותרת קבועה: מזעור, שם, שעון, תפריט וסיום
+    const total = data.items.length;
+    const finished = data.items.filter(it => it.sets.length && it.sets.every(s => s.done)).length;
+    html = `<header class="wtop">
+        <button class="iconbtn" data-act="back" aria-label="מזער את האימון">${icon('down')}</button>
+        <div class="title"><b>${esc(data.name)}</b>
+          <small><span id="clock" class="ltr num"></span> · <span id="liveVolume">${fmtKg(workoutVolume(data))}</span> · <span id="liveSets">${workoutSets(data)}</span> סטים</small></div>
+        <button class="iconbtn" data-act="screen-open" aria-label="מסך חדר כושר">${icon('tv')}${screenDot()}</button>
+        <button class="iconbtn" data-act="active-menu" aria-label="אפשרויות אימון">${icon('dots')}</button>
+        <button class="btn primary" data-act="editor-save">${saveLabel}</button>
+      </header>
+      ${total ? `<div class="progress"><div class="row"><span><span class="num">${finished} / ${total}</span> תרגילים הושלמו</span></div>
+        <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${finished}" aria-label="התקדמות באימון"><i style="width:${finished / total * 100}%"></i></div></div>` : ''}`;
+  } else {
+    html = header(title, `<button class="btn primary" data-act="editor-save">${saveLabel}</button>`);
+    html += `<input class="title-input" data-field="name" value="${esc(data.name)}" placeholder="${mode === 'routine' ? 'שם התבנית' : 'שם האימון'}" aria-label="שם">`;
+  }
+
+  if (mode === 'edit') {
+    html += `<div class="stats">
+      ${stat('משך', fmtDuration(data.end - data.start))}
+      ${stat('נפח', fmtKg(workoutVolume(data)), 'liveVolume')}
+      ${stat('סטים', workoutSets(data), 'liveSets')}
+    </div>`;
+  }
+
+  html += data.items.map((item, i) => exerciseBlock(item, i, mode, data)).join('');
+  if (!data.items.length) html += empty('בוא נתחיל', 'הוסף תרגיל כדי להתחיל לתעד.');
+  html += `<button class="btn primary block" data-act="add-exercise">${icon('plus')} הוסף תרגיל</button>`;
+  if (mode === 'active') html += '<button class="btn block danger" data-act="discard">בטל אימון</button>';
+  return html;
+}
+
+function exerciseBlock(item, i, mode, data) {
+  const ex = getExercise(item.ex);
+  const prev = previousSets(item.ex, mode === 'edit' ? data.start : Infinity);
+  const checkable = mode !== 'routine';
+  const cols = ex.type === 'wr' ? ['w', 'r'] : ex.type === 'bw' ? ['r'] : ['t'];
+  const colName = { w: 'ק"ג', r: 'חזרות', t: 'שניות' };
+  let working = 0;
+
+  const rows = item.sets.map((s, j) => {
+    const label = s.type === 'N' ? ++working : s.type;
+    const before = prev[j];
+    const inputs = cols.map(c => `<input class="cell" inputmode="${c === 'w' ? 'decimal' : 'numeric'}"
+      data-field="${c}" data-i="${i}" data-j="${j}" value="${esc(s[c] ?? '')}"
+      placeholder="${esc(before?.[c] ?? s.target?.[c] ?? '-')}" aria-label="${colName[c]}, סט ${j + 1}">`).join('');
+    const done = s.done && mode !== 'routine';
+    return `<div class="setrow c${cols.length} ${checkable ? '' : 'nocheck'} ${done ? 'done' : ''}" role="row">
+      <button class="settype t${s.type}" data-act="set-menu" data-i="${i}" data-j="${j}" aria-label="סט ${j + 1}: סוג ומחיקה">${label}</button>
+      <span class="prev ltr" aria-label="פעם קודמת: ${before ? esc(setLabel(before, ex.type)) : 'אין'}">${before ? esc(ex.type === 'wr' ? `${fmtNum(num(before.w))} × ${num(before.r)}` : setLabel(before, ex.type)) : '–'}</span>
+      ${inputs}
+      ${checkable ? `<button class="check ${s.done ? 'on' : ''}" data-act="toggle-set" data-i="${i}" data-j="${j}" aria-label="סט ${j + 1} הושלם" aria-pressed="${!!s.done}"><span class="box">${icon('check')}</span></button>` : ''}
+    </div>`;
+  }).join('');
+
+  return `<section class="exercise ${ssClass(item, i, data.items)}" aria-label="${esc(ex.name)}">
+    ${ssTag(item, data.items)}
+    <div class="exhead">
+      <button class="exname grow" data-act="open-exercise-info" data-id="${esc(ex.id)}">${avatar(ex)}
+        <span><b><bdi>${esc(ex.name)}</bdi></b><small>${MUSCLES[ex.muscle] || ''} · ${EQUIPMENT[ex.equipment] || ''}</small></span></button>
+      <button class="iconbtn" data-act="exercise-menu" data-i="${i}" aria-label="אפשרויות לתרגיל">${icon('dots')}</button>
+    </div>
+    <input class="note" data-field="note" data-i="${i}" value="${esc(item.note || '')}" placeholder="הוסף הערה..." aria-label="הערה">
+    ${item.ss && data.items[i + 1]?.ss === item.ss
+      ? `<span class="resttag muted">${icon('timer')} בלי מנוחה – ממשיכים לתרגיל הבא</span>`
+      : `<button class="resttag" data-act="rest-menu" data-i="${i}">${icon('timer')} מנוחה: ${item.rest ? `<span class="ltr">${fmtClock(item.rest)}</span>` : 'כבוי'}</button>`}
+    <div class="sets" role="table" aria-label="סטים">
+      <div class="setrow head c${cols.length} ${checkable ? '' : 'nocheck'}" role="row">
+        <span>סט</span><span>קודם</span>${cols.map(c => `<span>${colName[c]}</span>`).join('')}${checkable ? `<span>${icon('check')}</span>` : ''}
+      </div>
+      ${rows}
+    </div>
+    <button class="btn block small" data-act="add-set" data-i="${i}">${icon('plus')} הוסף סט</button>
+  </section>`;
+}
+
+// מסגרת צבעונית משותפת לתרגילים של אותו סופרסט
+function ssClass(item, i, items) {
+  if (!item.ss) return '';
+  const letter = supersetLetters(items)[item.ss];
+  const color = (letter.charCodeAt(0) - 65) % 4;
+  return `ss ss${color} ${items[i - 1]?.ss === item.ss ? '' : 'ss-first'} ${items[i + 1]?.ss === item.ss ? '' : 'ss-last'}`;
+}
+const ssTag = (item, items) => item.ss ? `<span class="sstag">סופרסט ${supersetLetters(items)[item.ss]}</span>` : '';
+
+function updateLiveStats() {
+  const data = editorData();
+  if ($('#liveVolume')) $('#liveVolume').textContent = fmtKg(workoutVolume(data));
+  if ($('#liveSets')) $('#liveSets').textContent = workoutSets(data);
+}
+
+const newSet = (from) => ({ type: 'N', w: from?.w ?? '', r: from?.r ?? '', t: from?.t ?? '', done: false });
+const newItem = exId => ({
+  ex: exId, note: '', rest: getExercise(exId).muscle === 'cardio' ? 0 : db.settings.rest,
+  sets: Array.from({ length: Math.max(1, previousSets(exId).length) }, (_, j) => {
+    const p = previousSets(exId)[j];
+    return { ...newSet(), type: p?.type || 'N' };
+  })
+});
+
+function startWorkout(routine) {
+  if (db.active) {
+    return confirmSheet('כבר יש אימון פעיל', 'להתחיל חדש ולמחוק את הנוכחי?', 'מחק והתחל', () => {
+      db.active = null;
+      stopRest();
+      startWorkout(routine);
+    });
+  }
+  const hour = new Date().getHours();
+  db.active = {
+    id: uid(),
+    name: routine ? routine.name : hour < 12 ? 'אימון בוקר' : hour < 18 ? 'אימון צהריים' : 'אימון ערב',
+    routineId: routine?.id || null,
+    start: Date.now(),
+    note: '',
+    // ערכי התבנית מוצגים כרמז, ומתמלאים כשמסמנים את הסט
+    items: routine ? routine.items.map(i => ({
+      ex: i.ex, note: i.note || '', rest: i.rest, ...(i.ss && { ss: i.ss }),
+      sets: i.sets.map(s => ({ ...newSet(), type: s.type, target: { w: s.w, r: s.r, t: s.t } }))
+    })) : []
+  };
+  save();
+  push('active');
+}
+
+function toggleSet(i, j) {
+  const data = editorData();
+  const item = data.items[i], set = item.sets[j], ex = getExercise(item.ex);
+  if (!set.done) {
+    const before = previousSets(item.ex, editorMode() === 'edit' ? data.start : Infinity)[j];
+    for (const c of ['w', 'r', 't']) {
+      if (set[c] === '' || set[c] == null) set[c] = before?.[c] || set.target?.[c] || '';
+    }
+    const needed = ex.type === 'time' ? set.t : set.r;
+    if (!num(needed)) return toast(ex.type === 'time' ? 'הזן זמן בשניות' : 'הזן מספר חזרות');
+  }
+  set.done = !set.done;
+  if (set.done) set.at = Date.now(); else delete set.at;
+  persistEditor();
+
+  if (editorMode() === 'active') {
+    if (set.done) {
+      const earlier = [
+        ...exerciseHistory(item.ex).flatMap(h => h.sets),
+        ...data.items.filter(x => x.ex === item.ex).flatMap(x => x.sets.filter(s => s.done && s !== set))
+      ];
+      const broken = exerciseHistory(item.ex).length ? recordsBroken(set, earlier, ex.type) : [];
+      if (broken.length) toast(`🏆 שיא חדש: ${broken.join(', ')}`);
+      // בסופרסט עוברים ישר לתרגיל הבא, והמנוחה מתחילה רק אחרי האחרון בסבב
+      const next = data.items[i + 1];
+      if (item.ss && next?.ss === item.ss) { if (!broken.length) toast(`עכשיו: ${getExercise(next.ex).name}`); }
+      else if (item.rest) startRest(item.rest, i);
+    }
+  }
+  render();
+}
+
+function finishWorkout() {
+  const a = db.active;
+  const done = a.items
+    .map(i => ({ ...i, sets: i.sets.filter(s => s.done).map(({ target, ...s }) => s) }))
+    .filter(i => i.sets.length);
+  if (!done.length) return toast('סמן לפחות סט אחד כדי לסיים');
+  normalizeSupersets(done);
+
+  const total = a.items.reduce((n, i) => n + i.sets.length, 0);
+  const completed = done.reduce((n, i) => n + i.sets.length, 0);
+  const commit = () => {
+    // הגנה מלחיצה כפולה: אימון נשמר פעם אחת בלבד
+    if (db.active !== a || db.workouts.some(w => w.id === a.id)) return;
+    const workout = { id: a.id, name: a.name.trim() || 'אימון', start: a.start, end: Date.now(), note: a.note, items: done };
+    db.workouts.push(workout);
+    db.active = null;
+    stopRest();
+    save();
+    replacePage('summary', { id: workout.id });
+  };
+  // תמיד מאשרים, עם סיכום של מה שיישמר
+  const summary = `${completed} סטים הושלמו ב-${done.length} תרגילים.` +
+    (completed < total ? ` ${total - completed} סטים שלא סומנו לא יישמרו ולא ייכנסו לסטטיסטיקה.` : '');
+  confirmSheet('לסיים את האימון?', summary, 'סיים ושמור', commit, false);
+}
+
+function saveDraft() {
+  const d = ui.draft;
+  if (!d.name.trim()) return toast('תן שם לפני השמירה');
+  if (!d.items.length) return toast('הוסף לפחות תרגיל אחד');
+  d.name = d.name.trim();
+  const isRoutine = editorMode() === 'routine';
+  if (!isRoutine) {
+    d.items = d.items.map(i => ({ ...i, sets: i.sets.filter(s => s.done) })).filter(i => i.sets.length);
+    if (!d.items.length) return toast('צריך לפחות סט אחד מסומן');
+  }
+  normalizeSupersets(d.items);
+  const list = isRoutine ? db.routines : db.workouts;
+  const at = list.findIndex(x => x.id === d.id);
+  if (at >= 0) list[at] = d; else list.push(d);
+  save();
+  toast('נשמר');
+  back();
+}
+
+function routineFromWorkout(w) {
+  db.routines.push({
+    id: uid(), name: w.name,
+    items: w.items.map(i => ({ ex: i.ex, note: i.note, rest: i.rest, ...(i.ss && { ss: i.ss }), sets: i.sets.map(s => ({ type: s.type, w: s.w, r: s.r, t: s.t })) }))
+  });
+  save();
+  toast('נשמר כתבנית');
+  render();
+}
+
+// ---------- פרטי אימון וסיכום ----------
+function setsTable(item) {
+  const ex = getExercise(item.ex);
+  let n = 0;
+  return item.sets.map(s => `<div class="line"><span class="settype t${s.type}">${s.type === 'N' ? ++n : s.type}</span><span class="ltr">${esc(setLabel(s, ex.type))}</span></div>`).join('');
+}
+
+function detailView(p) {
+  const w = db.workouts.find(x => x.id === p.id);
+  if (!w) return header('אימון') + empty('האימון לא נמצא', '');
+  return header(w.name, `<button class="iconbtn" data-act="workout-menu" data-id="${esc(w.id)}" aria-label="אפשרויות">${icon('dots')}</button>`) + `
+    <p class="muted">${fmtDate(w.start)} · <span class="ltr">${new Date(w.start).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}</span></p>
+    <div class="stats">
+      ${stat('משך', fmtDuration(w.end - w.start))}${stat('נפח', fmtKg(workoutVolume(w)))}${stat('סטים', workoutSets(w))}
+    </div>
+    ${w.items.map((i, k) => {
+      const ex = getExercise(i.ex);
+      return `<section class="exercise ${ssClass(i, k, w.items)}">
+        ${ssTag(i, w.items)}
+        <button class="exname" data-act="open-exercise" data-id="${esc(ex.id)}">${avatar(ex)}<bdi>${esc(ex.name)}</bdi></button>
+        ${i.note ? `<p class="muted">${esc(i.note)}</p>` : ''}
+        ${setsTable(i)}
+      </section>`;
+    }).join('')}`;
+}
+
+function summaryView(p) {
+  const w = db.workouts.find(x => x.id === p.id);
+  const records = workoutRecords(w);
+  const routine = db.routines.some(r => r.name === w.name);
+  return `<div class="summary">
+    <div class="big-emoji">💪</div>
+    <h1>כל הכבוד!</h1>
+    <p class="muted">זה אימון מספר ${db.workouts.length} שלך</p>
+    <div class="card">
+      <h2>${esc(w.name)}</h2>
+      <div class="stats">${stat('משך', fmtDuration(w.end - w.start))}${stat('נפח', fmtKg(workoutVolume(w)))}${stat('סטים', workoutSets(w))}</div>
+    </div>
+    ${records.length ? `<div class="card"><h2>🏆 שיאים חדשים</h2>${records.map(r => `<div class="line"><bdi class="grow">${esc(getExercise(r.ex).name)}</bdi><span class="muted">${r.label}: <span class="ltr">${r.key === 'time' ? fmtClock(r.value) : fmtNum(r.value)}</span></span></div>`).join('')}</div>` : ''}
+    ${routine ? '' : `<button class="btn block" data-act="save-as-routine" data-id="${esc(w.id)}">שמור כתבנית</button>`}
+    <button class="btn primary block" data-act="back">סגור</button>
+  </div>`;
+}
+
+// ---------- תרגילים ----------
+function exerciseRows(query, muscle, act, selected = [], equip = '') {
+  const q = query.trim().toLowerCase();
+  const list = allExercises()
+    .filter(e => (!muscle || e.muscle === muscle) && (!equip || e.equipment === equip) &&
+      (!q || e.name.toLowerCase().includes(q) || MUSCLES[e.muscle]?.includes(q)))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  if (!list.length) {
+    return empty('לא נמצא תרגיל', 'נסה חיפוש אחר, או צור תרגיל חדש.') +
+      (act === 'open-exercise' && (q || muscle || equip) ? '<button class="btn block" data-act="clear-filters">נקה חיפוש וסינון</button>' : '');
+  }
+  return list.map(e => `<button class="pick ${selected.includes(e.id) ? 'on' : ''}" data-act="${act}" data-id="${esc(e.id)}">
+    ${avatar(e)}<span class="grow"><bdi>${esc(e.name)}</bdi><small>${MUSCLES[e.muscle] || ''} · ${EQUIPMENT[e.equipment] || ''}</small></span>
+    ${selected.includes(e.id) ? icon('check') : ''}</button>`).join('');
+}
+
+const muscleChips = (current, act) => `<div class="chips">
+  <button class="chip ${current ? '' : 'on'}" data-act="${act}" data-m="">הכל</button>
+  ${Object.entries(MUSCLES).map(([k, v]) => `<button class="chip ${current === k ? 'on' : ''}" data-act="${act}" data-m="${k}">${v}</button>`).join('')}
+</div>`;
+
+const equipChips = (current, act) => `<div class="chips" aria-label="ציוד">
+  <button class="chip ${current ? '' : 'on'}" data-act="${act}" data-m="">כל הציוד</button>
+  ${Object.entries(EQUIPMENT).map(([k, v]) => `<button class="chip ${current === k ? 'on' : ''}" data-act="${act}" data-m="${k}">${v}</button>`).join('')}
+</div>`;
+
+// מצב החיפוש: בלשונית נשמר ב-ui.exRoot, ובמסך שנפתח מעל – בדף עצמו
+const exState = () => (page()?.name === 'exercises' ? page() : ui.exRoot);
+
+function exercisesView(p) {
+  p.q ??= ''; p.muscle ??= ''; p.equip ??= '';
+  const root = p === ui.exRoot;
+  return header('תרגילים', '<button class="btn" data-act="create-exercise">חדש</button>', !root) + `
+    <input class="search" type="search" data-search="page" value="${esc(p.q)}" placeholder="חיפוש תרגיל..." aria-label="חיפוש תרגיל">
+    ${muscleChips(p.muscle, 'page-muscle')}
+    ${equipChips(p.equip, 'page-equip')}
+    <div id="exResults">${exerciseRows(p.q, p.muscle, 'open-exercise', [], p.equip)}</div>`;
+}
+
+const EX_METRICS = {
+  wr: [['weight', 'משקל מרבי'], ['orm', '1RM משוער'], ['setVolume', 'נפח סט'], ['volume', 'נפח אימון']],
+  bw: [['reps', 'חזרות מרביות']],
+  time: [['time', 'זמן מרבי']]
+};
+
+function exerciseView(p) {
+  const ex = getExercise(p.id);
+  const hist = exerciseHistory(ex.id);
+  const metrics = EX_METRICS[ex.type];
+  const metric = metrics.some(m => m[0] === ui.exMetric) ? ui.exMetric : metrics[0][0];
+  const all = bestsOf(hist.flatMap(h => h.sets), ex.type);
+  const format = v => (metric === 'time' ? fmtClock(v) : metric === 'reps' ? fmtNum(v) : fmtKg(v));
+  const points = [...hist].reverse()
+    .map(h => ({ label: fmtShort(h.workout.start), value: round(bestsOf(h.sets, ex.type)[metric]) }));
+  // נפח אימון הוא הסכום, שאר המדדים הם המקסימום
+  const records = metrics.map(([k, label]) => {
+    const v = k === 'volume' ? Math.max(0, ...hist.map(h => bestsOf(h.sets, ex.type).volume)) : all[k];
+    return `<div class="line"><span class="grow">${label}</span><b class="ltr">${k === 'time' ? fmtClock(v) : k === 'reps' ? fmtNum(v) : fmtNum(v) + ' kg'}</b></div>`;
+  }).join('');
+
+  const custom = db.custom.some(c => c.id === ex.id);
+  return header(ex.name, custom ? `<button class="btn danger" data-act="delete-exercise" data-id="${esc(ex.id)}">מחק</button>` : '') + `
+    <p class="muted">${MUSCLES[ex.muscle] || ''} · ${EQUIPMENT[ex.equipment] || ''}</p>
+    ${hist.length ? `
+      <div class="card">
+        <div class="chips">${metrics.map(([k, l]) => `<button class="chip ${k === metric ? 'on' : ''}" data-act="ex-metric" data-m="${k}">${l}</button>`).join('')}</div>
+        ${lineChart(points.slice(-20), format)}
+      </div>
+      <div class="card"><h2>🏆 שיאים אישיים</h2>${records}</div>
+      <div class="section"><h3>היסטוריה</h3></div>
+      ${hist.map(h => `<article class="card tappable" data-act="open-workout" data-id="${esc(h.workout.id)}">
+        <h2>${esc(h.workout.name)}</h2><small>${fmtDate(h.workout.start)}</small>${setsTable({ ex: ex.id, sets: h.sets })}</article>`).join('')}
+    ` : empty('אין עדיין נתונים', 'לאחר אימון עם התרגיל יופיעו כאן גרפים ושיאים.')}`;
+}
+
+// ---------- גרפים ----------
+const CHART = { w: 340, h: 170, l: 8, r: 44, t: 12, b: 22 };
+
+function niceMax(v) {
+  if (v <= 0) return 1;
+  const step = 10 ** Math.floor(Math.log10(v));
+  return [1, 2, 2.5, 5, 10].map(m => m * step).find(m => m >= v);
+}
+
+function chartFrame(max, marks, points, format) {
+  const { w, h, l, r, t, b } = CHART;
+  const grid = [0, 0.5, 1].map(f => {
+    const y = h - b - f * (h - t - b);
+    const v = max * f;
+    const text = v >= 10000 ? fmtNum(v / 1000) + 'k' : fmtNum(v);
+    return `<line class="grid" x1="${l}" x2="${w - r}" y1="${y}" y2="${y}"/><text x="${w - r + 6}" y="${y + 4}">${text}</text>`;
+  }).join('');
+  const slot = (w - l - r) / points.length;
+  const every = Math.ceil(points.length / 6);
+  const labels = points.map((p, i) => (points.length - 1 - i) % every ? '' :
+    `<text text-anchor="middle" x="${l + slot * (i + 0.5)}" y="${h - 6}">${p.label}</text>`).join('');
+  const hits = points.map((p, i) => `<rect class="hit" x="${l + slot * i}" y="0" width="${slot}" height="${h - b}"
+    data-tip="${esc(p.label + ' · ' + format(p.value))}"><title>${esc(p.label + ': ' + format(p.value))}</title></rect>`).join('');
+  const last = points[points.length - 1];
+  return `<div class="chart"><div class="readout">${esc(last.label + ' · ' + format(last.value))}</div>
+    <svg viewBox="0 0 ${w} ${h}" role="img" aria-label="גרף התקדמות">${grid}${marks}${labels}${hits}</svg></div>`;
+}
+
+function lineChart(points, format) {
+  const { w, h, l, r, t, b } = CHART;
+  const max = niceMax(Math.max(...points.map(p => p.value)));
+  const slot = (w - l - r) / points.length;
+  const xy = points.map((p, i) => [l + slot * (i + 0.5), h - b - p.value / max * (h - t - b)]);
+  // מילוי שקוף עדין מתחת לקו
+  const area = `M${xy[0][0]} ${h - b}` + xy.map(([x, y]) => `L${x} ${y}`).join('') + `L${xy[xy.length - 1][0]} ${h - b}z`;
+  const marks = `<path class="area" d="${area}"/><polyline class="series" points="${xy.map(p => p.join(',')).join(' ')}"/>` +
+    xy.map(([x, y]) => `<circle class="dot" cx="${x}" cy="${y}" r="4"/>`).join('');
+  return chartFrame(max, marks, points, format);
+}
+
+// ---------- היסטוריה ----------
+function historyView() {
+  const list = sortedWorkouts();
+  let html = header('היסטוריה', '', false) + calendarCard();
+  if (!list.length) return html + empty('עוד אין אימונים', 'אימונים שתסיים יופיעו כאן לפי תאריך.');
+  let month = '';
+  for (const w of list) {
+    const m = new Date(w.start).toLocaleDateString('he-IL', { month: 'long', year: 'numeric' });
+    if (m !== month) {
+      const count = list.filter(x => new Date(x.start).toLocaleDateString('he-IL', { month: 'long', year: 'numeric' }) === m).length;
+      html += `<div class="section"><h3>${m}</h3><small>${count} אימונים</small></div>`;
+      month = m;
+    }
+    html += workoutCard(w);
+  }
+  return html;
+}
+
+// ---------- התקדמות ----------
+const PERIODS = { '1m': ['חודש', 30], '3m': ['3 חודשים', 91], '1y': ['שנה', 365], all: ['הכל', Infinity] };
+
+// נקודות לגרף נפח/סטים לפי התקופה: שבועות לתקופה קצרה, חודשים לארוכה
+function periodBuckets(period) {
+  const monthLabel = s => new Date(s).toLocaleDateString('he-IL', { month: 'short' });
+  if (period === '1m' || period === '3m') {
+    const n = period === '1m' ? 5 : 13;
+    const both = weeklyStats(n * 2);
+    return { now: both.slice(n), before: both.slice(0, n), label: s => fmtShort(s) };
+  }
+  if (period === '1y') {
+    const both = monthlyStats(24);
+    return { now: both.slice(12), before: both.slice(0, 12), label: monthLabel };
+  }
+  const first = Math.min(...db.workouts.map(w => w.start));
+  const d = new Date(first), today = new Date();
+  const months = Math.min(60, Math.max(2, (today.getFullYear() - d.getFullYear()) * 12 + today.getMonth() - d.getMonth() + 1));
+  return { now: monthlyStats(months), before: null, label: s => new Date(s).toLocaleDateString('he-IL', { month: 'short', year: '2-digit' }) };
+}
+
+function changeText(now, before) {
+  if (!before) return '';
+  const pct = Math.round((now - before) / before * 100);
+  return ` · <span class="${pct >= 0 ? 'up' : 'down'}"><span class="ltr">${pct >= 0 ? '+' : ''}${pct}%</span> לעומת התקופה הקודמת</span>`;
+}
+
+function progressView() {
+  const metric = ui.progMetric, period = ui.progPeriod;
+  const seg = (k, l) => `<button role="tab" aria-selected="${metric === k}" class="${metric === k ? 'on' : ''}" data-act="prog-metric" data-v="${k}">${l}</button>`;
+  let html = header('התקדמות', '', false) + `
+    <div class="stats card">
+      ${stat('אימונים', db.workouts.length)}
+      ${stat('רצף שבועות', '🔥 ' + weekStreak())}
+      ${stat('נפח כולל', fmtKg(db.workouts.reduce((s, w) => s + workoutVolume(w), 0)))}
+    </div>
+    <div class="seg" role="tablist">${seg('volume', 'נפח')}${seg('strength', 'כוח')}${seg('sets', 'סטים')}</div>
+    <div class="chips">${Object.entries(PERIODS).map(([k, [l]]) =>
+      `<button class="chip ${k === period ? 'on' : ''}" data-act="prog-period" data-v="${k}">${l}</button>`).join('')}</div>`;
+
+  if (!db.workouts.length) return html + empty('אין עדיין נתונים', 'אחרי האימון הראשון יופיעו כאן גרפים.');
+
+  if (metric === 'strength') {
+    const tracked = trackedExercises();
+    if (!tracked.length) return html + empty('אין תרגילי משקל', 'גרף הכוח מופיע אחרי שמתעדים תרגיל עם משקל וחזרות.');
+    const exId = tracked.includes(ui.progEx) ? ui.progEx : tracked[0];
+    const from = Date.now() - PERIODS[period][1] * 86400000;
+    const hist = exerciseHistory(exId).filter(h => h.workout.start >= from).reverse();
+    const points = hist.map(h => ({ label: fmtShort(h.workout.start), value: round(bestsOf(h.sets, 'wr').orm) })).filter(p => p.value);
+    html += `<div class="card">
+      <label>תרגיל<select class="search" data-prog-ex aria-label="תרגיל לגרף הכוח">${tracked.map(id =>
+        `<option value="${esc(id)}" ${id === exId ? 'selected' : ''}>${esc(getExercise(id).name)}</option>`).join('')}</select></label>`;
+    if (!points.length) return html + '<p class="muted" style="margin-top:12px">אין אימונים עם התרגיל הזה בתקופה שנבחרה.</p></div>';
+    const firstV = points[0].value, lastV = points[points.length - 1].value;
+    html += `<div class="row" style="margin-top:12px"><div class="grow"><small>1RM משוער (נוסחת Epley)</small>
+        <h1 class="num">${fmtKg(lastV)}</h1></div>
+        ${points.length > 1 ? `<small class="${lastV >= firstV ? 'up' : 'down'}"><span class="ltr">${lastV >= firstV ? '+' : ''}${fmtNum(lastV - firstV)} kg</span> בתקופה</small>` : ''}</div>
+      ${lineChart(points.slice(-30), v => fmtKg(v))}
+      <small>הערכה בלבד: משקל × (1 + חזרות ÷ 30), מהסט הטוב בכל אימון.</small></div>`;
+  } else {
+    const { now, before, label } = periodBuckets(period);
+    const sum = list => list.reduce((s, x) => s + x[metric], 0);
+    const total = sum(now), prev = before ? sum(before) : 0;
+    const format = metric === 'volume' ? v => fmtKg(v) : v => `${v} סטים`;
+    html += `<div class="card">
+      <small>${metric === 'volume' ? 'נפח כולל' : 'סטים'} · ${PERIODS[period][0]}</small>
+      <h1 class="num">${format(total)}</h1>
+      <small>${now.reduce((s, x) => s + x.workouts, 0)} אימונים${prev ? changeText(total, prev) : ''}</small>
+      ${total ? lineChart(now.map(b => ({ label: label(b.start), value: Math.round(b[metric]) })), format)
+        : '<p class="muted" style="margin-top:12px">אין אימונים בתקופה שנבחרה.</p>'}
+    </div>`;
+  }
+
+  const muscles = muscleSets(PERIODS[period][1]);
+  const top = muscles[0]?.[1] || 1;
+  html += `<div class="card"><h2>סטים לפי שריר · ${PERIODS[period][0]}</h2>
+    ${muscles.length ? muscles.map(([m, n]) => `<div class="muscle"><span>${MUSCLES[m] || m}</span><div><i style="width:${n / top * 100}%"></i></div><b class="num">${n}</b></div>`).join('')
+      : '<p class="muted">אין נתונים בתקופה הזו.</p>'}</div>`;
+  return html;
+}
+
+function calendarCard() {
+  const y = ui.calendar.getFullYear(), m = ui.calendar.getMonth();
+  const days = new Date(y, m + 1, 0).getDate();
+  const offset = new Date(y, m, 1).getDay();
+  const trained = new Set(db.workouts.map(w => new Date(w.start).toDateString()));
+  const today = new Date().toDateString();
+  let cells = 'אבגדהוש'.split('').map(d => `<small>${d}</small>`).join('') + '<span></span>'.repeat(offset);
+  for (let d = 1; d <= days; d++) {
+    const key = new Date(y, m, d).toDateString();
+    cells += trained.has(key)
+      ? `<button class="day on" data-act="open-day" data-day="${key}">${d}</button>`
+      : `<span class="day ${key === today ? 'today' : ''}">${d}</span>`;
+  }
+  return `<div class="card"><div class="row">
+      <button class="iconbtn" data-act="month" data-d="-1" aria-label="חודש קודם">${icon('back')}</button>
+      <h2 class="grow center">${ui.calendar.toLocaleDateString('he-IL', { month: 'long', year: 'numeric' })}</h2>
+      <button class="iconbtn flip" data-act="month" data-d="1" aria-label="חודש הבא">${icon('back')}</button>
+    </div><div class="calendar">${cells}</div></div>`;
+}
+
+
+// ---------- הגדרות וגיבוי ----------
+const REST_OPTIONS = [0, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300];
+
+function settingsView() {
+  const s = db.settings;
+  const seg = (key, options) => `<div class="chips">${options.map(([v, l]) =>
+    `<button class="chip ${s[key] === v ? 'on' : ''}" data-act="setting" data-key="${key}" data-v="${v}">${l}</button>`).join('')}</div>`;
+  return header('הגדרות') + `
+    <div class="card"><h2>מראה</h2>${seg('theme', [['system', 'לפי המכשיר'], ['dark', 'כהה'], ['light', 'בהיר']])}</div>
+    <div class="card"><h2>זמן מנוחה ברירת מחדל</h2>${seg('rest', REST_OPTIONS.map(v => [v, v ? fmtClock(v) : 'כבוי']))}</div>
+    <div class="card"><h2>צליל בסוף מנוחה</h2>${seg('sound', [[true, 'פעיל'], [false, 'כבוי']])}</div>
+    <div class="card"><h2>רטט בסוף מנוחה</h2>${seg('vibrate', [[true, 'פעיל'], [false, 'כבוי']])}<small>רטט לא נתמך באייפון.</small></div>
+    <div class="card"><h2>גיבוי</h2>
+      <p class="muted">הנתונים נשמרים רק במכשיר הזה. כדאי לייצא גיבוי מדי פעם, וכך גם מעבירים בין טלפונים.</p>
+      <button class="btn block" data-act="export">ייצוא גיבוי</button>
+      <button class="btn block" data-act="import">שחזור מגיבוי</button>
+    </div>`;
+}
+
+function exportBackup() {
+  const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `voltx-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+$('#importFile').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const data = normalizeDb(JSON.parse(await file.text()));
+    confirmSheet('לשחזר מגיבוי?', `הגיבוי מכיל ${data.workouts.length} אימונים. הוא יחליף את כל הנתונים במכשיר.`, 'שחזר', () => {
+      db = data;
+      save();
+      applyTheme();
+      render();
+      toast('הנתונים שוחזרו');
+    });
+  } catch (_) {
+    toast('הקובץ אינו גיבוי תקין של VoltX');
+  }
+});
+
+// "לפי המכשיר" עוקב אחרי מצב כהה/בהיר של הטלפון גם כשהוא משתנה
+const lightQuery = matchMedia('(prefers-color-scheme: light)');
+lightQuery.addEventListener?.('change', () => applyTheme());
+
+function applyTheme() {
+  const t = db.settings.theme === 'system' ? (lightQuery.matches ? 'light' : 'dark') : db.settings.theme;
+  document.documentElement.dataset.theme = t;
+  $('meta[name="theme-color"]').content = t === 'light' ? '#FFFFFF' : '#0F172A';
+}
+
+// ---------- חלונות ----------
+function openSheet(sheet) {
+  ui.sheet = sheet;
+  $('#sheet').innerHTML = `<div class="backdrop" data-act="close-sheet"></div>
+    <div class="sheet ${sheet.tall ? 'tall' : ''}" role="dialog" aria-modal="true">${sheet.html}</div>`;
+}
+function closeSheet() {
+  ui.sheet = null;
+  $('#sheet').innerHTML = '';
+}
+
+function menu(title, options) {
+  openSheet({
+    options,
+    html: `<h2><bdi>${esc(title)}</bdi></h2>` + options.map((o, i) =>
+      `<button class="option ${o.danger ? 'danger' : ''} ${o.on ? 'on' : ''}" data-act="option" data-n="${i}">${o.label}</button>`).join('')
+  });
+}
+
+function confirmSheet(title, text, okLabel, onOk, danger = true) {
+  openSheet({
+    options: [{ run: onOk }],
+    html: `<h2>${esc(title)}</h2><p class="muted">${esc(text)}</p>
+      <button class="btn block ${danger ? 'danger' : 'primary'}" data-act="option" data-n="0">${esc(okLabel)}</button>
+      <button class="btn block" data-act="close-sheet">ביטול</button>`
+  });
+}
+
+function exercisePicker(onPick, multi = true) {
+  const sheet = { tall: true, picker: true, q: '', muscle: '', selected: [], onPick, multi };
+  sheet.html = `<div class="row"><h2 class="grow">${multi ? 'הוספת תרגילים' : 'החלפת תרגיל'}</h2>
+      <button class="btn" data-act="create-exercise">חדש</button></div>
+    <input class="search" data-search="picker" placeholder="חיפוש תרגיל" aria-label="חיפוש">
+    <div id="pickerChips">${muscleChips('', 'picker-muscle')}</div>
+    <div id="pickerResults" class="scroll">${exerciseRows('', '', 'pick-exercise')}</div>
+    <div id="pickerFoot"></div>`;
+  openSheet(sheet);
+}
+
+function refreshPicker() {
+  const s = ui.sheet;
+  $('#pickerChips').innerHTML = muscleChips(s.muscle, 'picker-muscle');
+  $('#pickerResults').innerHTML = exerciseRows(s.q, s.muscle, 'pick-exercise', s.selected);
+  $('#pickerFoot').innerHTML = s.selected.length
+    ? `<button class="btn primary block" data-act="picker-done">הוסף ${s.selected.length} תרגילים</button>` : '';
+}
+
+function createExerciseSheet() {
+  const returnTo = ui.sheet?.picker ? ui.sheet : null;
+  const options = obj => Object.entries(obj).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+  openSheet({
+    returnTo,
+    html: `<h2>תרגיל חדש</h2>
+      <label>שם<input id="newName" class="search" maxlength="80"></label>
+      <label>שריר<select id="newMuscle" class="search">${options(MUSCLES)}</select></label>
+      <label>ציוד<select id="newEquipment" class="search">${options(EQUIPMENT)}</select></label>
+      <label>סוג<select id="newType" class="search">${options(EX_TYPES)}</select></label>
+      <button class="btn primary block" data-act="save-exercise">שמור</button>`
+  });
+}
+
+function saveExercise() {
+  const name = $('#newName').value.trim();
+  if (!name) return toast('הזן שם לתרגיל');
+  const ex = { id: 'c-' + uid(), name, muscle: $('#newMuscle').value, equipment: $('#newEquipment').value, type: $('#newType').value };
+  db.custom.push(ex);
+  save();
+  const picker = ui.sheet.returnTo;
+  closeSheet();
+  if (picker) {
+    if (picker.multi) {
+      exercisePicker(picker.onPick, true);
+      ui.sheet.selected = [...picker.selected, ex.id];
+      refreshPicker();
+    } else picker.onPick([ex.id]);
+  } else render();
+}
+
+// ---------- סופרסטים ----------
+const groupEnd = (items, id) => items.reduce((last, x, k) => (x.ss === id ? k : last), -1);
+
+function supersetPicker(i, others) {
+  const items = editorData().items;
+  menu('סופרסט עם...', others.map(({ x }) => ({
+    label: `<bdi>${esc(getExercise(x.ex).name)}</bdi>`,
+    run: () => {
+      const me = items[i], id = me.ss || uid();
+      me.ss = id;
+      // התרגיל שנבחר עובר לשבת מיד אחרי הקבוצה
+      items.splice(items.indexOf(x), 1);
+      x.ss = id;
+      items.splice(groupEnd(items, id) + 1, 0, x);
+      normalizeSupersets(items);
+      persistEditor();
+      render();
+    }
+  })));
+}
+
+function leaveSuperset(items, i) {
+  const me = items[i], id = me.ss;
+  delete me.ss;
+  items.splice(i, 1);
+  items.splice(groupEnd(items, id) + 1, 0, me);
+  normalizeSupersets(items);
+  persistEditor();
+  render();
+}
+
+function exerciseInUse(id) {
+  return [...db.workouts, ...db.routines, ...(db.active ? [db.active] : [])].some(w => w.items.some(i => i.ex === id));
+}
+
+// ---------- הודעות, טיימר וצליל ----------
+let toastTimer;
+function toast(text) {
+  const el = $('#toast');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+// end = מתי נגמר (שעון אמיתי). paused = כמה נשאר כשהטיימר מושהה. from = התרגיל שהסט שלו סומן
+const rest = { end: 0, total: 0, paused: 0, from: 0 };
+const REST_KEY = 'voltx.rest';
+let audio;
+
+const restOn = () => !!(rest.end || rest.paused);
+const restLeft = () => (rest.paused || Math.max(0, rest.end - Date.now())) / 1000;
+function saveRest() {
+  try { localStorage.setItem(REST_KEY, JSON.stringify(rest)); } catch (_) {}
+  saveListeners.forEach(f => f());
+}
+// אחרי טעינה מחדש ממשיכים את המנוחה מאיפה שהייתה
+try {
+  const saved = JSON.parse(localStorage.getItem(REST_KEY) || 'null');
+  if (saved && db.active && (saved.paused || saved.end > Date.now())) Object.assign(rest, saved);
+} catch (_) {}
+
+function startRest(sec, from = 0) {
+  Object.assign(rest, { total: sec, end: Date.now() + sec * 1000, paused: 0, from });
+  // דפדפנים מאפשרים צליל רק אחרי פעולה של המשתמש, לכן מאתחלים כאן
+  try {
+    audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume();
+  } catch (_) {}
+  saveRest();
+  renderDock();
+}
+function stopRest() {
+  rest.end = 0;
+  rest.paused = 0;
+  saveRest();
+  if (ui.sheet?.rest) closeSheet();
+  renderDock();
+}
+function pauseRest() {
+  if (rest.paused) { rest.end = Date.now() + rest.paused; rest.paused = 0; }
+  else if (rest.end) { rest.paused = Math.max(1000, rest.end - Date.now()); rest.end = 0; }
+  saveRest();
+  renderDock();
+  if (ui.sheet?.rest) openRestSheet();
+}
+function addRest(sec) {
+  const left = restLeft() + sec;
+  if (left <= 0) return stopRest();
+  if (rest.paused) rest.paused = left * 1000; else rest.end = Date.now() + left * 1000;
+  rest.total = Math.max(rest.total, left);
+  saveRest();
+  tick();
+}
+
+// הסט הבא אחרי המנוחה. בסופרסט – חוזרים לתרגיל הראשון בקבוצה שעוד לא סיים את הסבב
+function nextUp() {
+  const items = db.active?.items || [];
+  if (!items.length) return null;
+  const from = Math.min(rest.from || 0, items.length - 1);
+  const undone = it => it.sets.findIndex(s => !s.done);
+  const start = items[from];
+  if (start.ss) {
+    let best = null;
+    items.forEach((x, k) => {
+      const j = x.ss === start.ss ? undone(x) : -1;
+      if (j >= 0 && (!best || j < best.j)) best = { i: k, j };
+    });
+    if (best) return best;
+  } else if (undone(start) >= 0) return { i: from, j: undone(start) };
+  for (let n = 1; n <= items.length; n++) {
+    const k = (from + n) % items.length, j = undone(items[k]);
+    if (j >= 0) return { i: k, j };
+  }
+  return null;
+}
+
+const ring = (r, cls = '') => {
+  const c = 2 * Math.PI * r, size = r * 2 + 8;
+  return `<svg class="ring ${cls}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
+    <circle class="track" cx="${size / 2}" cy="${size / 2}" r="${r}"/>
+    <circle class="fill" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-dasharray="${c}" data-c="${c}"/></svg>`;
+};
+
+function openRestSheet() {
+  const next = nextUp();
+  let nextHtml = '';
+  if (next) {
+    const item = db.active.items[next.i], set = item.sets[next.j], ex = getExercise(item.ex);
+    const hint = ['w', 'r', 't'].reduce((o, c) => ({ ...o, [c]: set[c] || set.target?.[c] || previousSets(item.ex)[next.j]?.[c] || '' }), {});
+    const values = num(hint.r) || num(hint.t) ? setLabel(hint, ex.type) : '';
+    nextHtml = `<div class="nextup">${avatar(ex)}<div><small>הבא בתור</small><b><bdi>${esc(ex.name)}</bdi></b>
+      <small>סט ${next.j + 1} מתוך ${item.sets.length}${values ? ` ·<span class="ltr">${esc(values)}</span>` : ''}</small></div></div>`;
+  }
+  openSheet({
+    rest: true,
+    html: `<div class="restsheet" role="timer" aria-label="טיימר מנוחה">
+      <h2>מנוחה</h2>
+      <div class="ringbig">${ring(100)}<div><strong id="restBig" class="ltr"></strong><small>${rest.paused ? 'מושהה' : 'במנוחה...'}</small></div></div>
+      <div class="grid3">
+        <button class="btn" data-act="rest-add" data-sec="15"><span class="ltr">+15s</span></button>
+        <button class="btn" data-act="rest-add" data-sec="30"><span class="ltr">+30s</span></button>
+        <button class="btn" data-act="rest-add" data-sec="60"><span class="ltr">+60s</span></button>
+      </div>
+      <button class="btn block ${rest.paused ? 'primary' : ''}" data-act="rest-pause">${rest.paused ? 'המשך' : 'השהה'}</button>
+      ${nextHtml}
+      <button class="btn block ghost" data-act="rest-skip">דלג על המנוחה</button>
+    </div>`
+  });
+  tick();
+}
+
+function restDone() {
+  stopRest();
+  toast('המנוחה נגמרה – לסט הבא!');
+  if (db.settings.vibrate) navigator.vibrate?.([200, 100, 200]);
+  if (db.settings.sound && audio) {
+    [0, 0.22, 0.44].forEach(at => {
+      const osc = audio.createOscillator(), gain = audio.createGain();
+      osc.frequency.value = 880;
+      gain.gain.value = 0.2;
+      osc.connect(gain).connect(audio.destination);
+      osc.start(audio.currentTime + at);
+      osc.stop(audio.currentTime + at + 0.14);
+    });
+  }
+}
+
+// מבוסס על שעון אמיתי, כך שהטיימר נשאר מדויק גם כשהמסך היה כבוי
+function tick() {
+  if (db.active) {
+    const elapsed = fmtClock((Date.now() - db.active.start) / 1000);
+    if ($('#clock')) $('#clock').textContent = elapsed;
+    if ($('#miniClock')) $('#miniClock').textContent = elapsed;
+  }
+  if (restOn()) {
+    const left = restLeft();
+    if (!rest.paused && left <= 0) return restDone();
+    const text = fmtClock(Math.ceil(left));
+    for (const id of ['#restClock', '#restBig']) if ($(id)) $(id).textContent = text;
+    document.querySelectorAll('.ring .fill').forEach(c => {
+      c.style.strokeDashoffset = c.dataset.c * (1 - Math.min(1, left / (rest.total || 1)));
+    });
+  }
+}
+setInterval(tick, 500);
+
+// ---------- פעולות ----------
+const actions = {
+  tab: el => { ui.tab = el.dataset.tab; render(true); },
+  back: () => back(),
+  resume: () => { if (page()?.name !== 'active') push('active'); },
+
+  'start-empty': () => startWorkout(null),
+  'start-routine': el => startWorkout(db.routines.find(r => r.id === el.dataset.id)),
+  'new-routine': () => { ui.draft = { id: uid(), name: '', items: [] }; push('routine'); },
+  'routine-menu': el => {
+    const r = db.routines.find(x => x.id === el.dataset.id);
+    const moveTo = id => () => { if (id) r.folder = id; else delete r.folder; save(); render(); };
+    menu(r.name, [
+      { label: 'עריכה', run: () => { ui.draft = clone(r); push('routine'); } },
+      ...(db.folders.length ? [{ label: 'העבר לתיקייה', run: () => menu('העבר לתיקייה', [
+        ...db.folders.map(f => ({ label: `<bdi>${esc(f.name)}</bdi>`, on: r.folder === f.id, run: moveTo(f.id) })),
+        { label: 'ללא תיקייה', on: !folderOf(r), run: moveTo(null) }
+      ]) }] : []),
+      { label: 'שכפול', run: () => { db.routines.push({ ...clone(r), id: uid(), name: r.name + ' (עותק)' }); save(); render(); } },
+      { label: 'מחיקה', danger: true, run: () => confirmSheet('למחוק את התבנית?', r.name, 'מחק', () => { db.routines = db.routines.filter(x => x.id !== r.id); save(); render(); }) }
+    ]);
+  },
+
+  'new-folder': () => promptSheet('תיקייה חדשה', '', 'צור', name => { db.folders.push({ id: uid(), name }); }),
+  'toggle-folder': el => {
+    const f = db.folders.find(x => x.id === el.dataset.id);
+    f.closed = !f.closed;
+    save();
+    render();
+  },
+  'folder-menu': el => {
+    const f = db.folders.find(x => x.id === el.dataset.id), at = db.folders.indexOf(f);
+    const move = d => () => { [db.folders[at], db.folders[at + d]] = [db.folders[at + d], f]; save(); render(); };
+    menu(f.name, [
+      { label: 'תבנית חדשה בתיקייה', run: () => { ui.draft = { id: uid(), name: '', items: [], folder: f.id }; push('routine'); } },
+      { label: 'שינוי שם', run: () => promptSheet('שינוי שם', f.name, 'שמור', name => { f.name = name; }) },
+      ...(at > 0 ? [{ label: 'הזז למעלה', run: move(-1) }] : []),
+      ...(at < db.folders.length - 1 ? [{ label: 'הזז למטה', run: move(1) }] : []),
+      { label: 'מחיקת התיקייה', danger: true, run: () => confirmSheet('למחוק את התיקייה?', 'התבניות שבתוכה לא יימחקו, הן יעברו ל"ללא תיקייה".', 'מחק', () => {
+        db.folders = db.folders.filter(x => x.id !== f.id);
+        db.routines.forEach(r => { if (r.folder === f.id) delete r.folder; });
+        save();
+        render();
+      }) }
+    ]);
+  },
+  'prompt-save': () => {
+    const name = $('#promptInput').value.trim();
+    if (!name) return toast('הזן שם');
+    const { onSave } = ui.sheet;
+    closeSheet();
+    onSave(name);
+    save();
+    render();
+  },
+
+  'active-menu': () => menu('אימון', [
+    { label: 'שינוי שם', run: () => promptSheet('שם האימון', db.active.name, 'שמור', name => { db.active.name = name; }) },
+    { label: 'הוסף תרגיל', run: () => actions['add-exercise']() },
+    { label: 'בטל אימון', danger: true, run: () => actions.discard() }
+  ]),
+
+  'editor-save': () => (editorMode() === 'active' ? finishWorkout() : saveDraft()),
+  discard: () => confirmSheet('לבטל את האימון?', 'כל מה שתיעדת באימון הזה יימחק.', 'בטל אימון', () => {
+    db.active = null;
+    stopRest();
+    save();
+    back();
+  }),
+  'add-exercise': () => exercisePicker(ids => {
+    editorData().items.push(...ids.map(newItem));
+    persistEditor();
+    closeSheet();
+    render();
+  }),
+  'add-set': el => {
+    const item = editorData().items[el.dataset.i];
+    const last = item.sets[item.sets.length - 1];
+    item.sets.push({ ...newSet(last), target: last?.target && { ...last.target } });
+    persistEditor();
+    render();
+  },
+  'toggle-set': el => toggleSet(+el.dataset.i, +el.dataset.j),
+  'set-menu': el => {
+    const item = editorData().items[el.dataset.i], j = +el.dataset.j, set = item.sets[j];
+    const type = (code, label) => ({ label, on: set.type === code, run: () => { set.type = code; persistEditor(); render(); } });
+    menu('סוג סט', [
+      type('N', 'רגיל'), type('W', 'W · חימום (לא נספר בנפח)'), type('D', 'D · דרופ סט'), type('F', 'F · עד כשל'),
+      { label: 'מחק סט', danger: true, run: () => { item.sets.splice(j, 1); persistEditor(); render(); } }
+    ]);
+  },
+  'rest-menu': el => {
+    const item = editorData().items[el.dataset.i];
+    menu('זמן מנוחה', REST_OPTIONS.map(v => ({ label: v ? fmtClock(v) : 'כבוי', on: item.rest === v, run: () => { item.rest = v; persistEditor(); render(); } })));
+  },
+  'exercise-menu': el => {
+    const data = editorData(), i = +el.dataset.i, items = data.items;
+    const done = () => { normalizeSupersets(items); persistEditor(); render(); };
+    const move = d => () => {
+      const me = items[i], next = items[i + d];
+      if (me.ss && next.ss === me.ss) {
+        // סידור בתוך הסופרסט
+        [items[i], items[i + d]] = [next, me];
+      } else if (me.ss) {
+        // יציאה מקצה הקבוצה החוצה
+        delete me.ss;
+        [items[i], items[i + d]] = [next, me];
+      } else if (next.ss) {
+        // תרגיל בודד מדלג על סופרסט שלם ולא נכנס לתוכו
+        let k = i + d;
+        while (items[k + d]?.ss === next.ss) k += d;
+        items.splice(i, 1);
+        items.splice(k, 0, me);
+      } else {
+        [items[i], items[i + d]] = [next, me];
+      }
+      done();
+    };
+    const others = items.map((x, k) => ({ x, k })).filter(o => o.k !== i && (!items[i].ss || o.x.ss !== items[i].ss));
+    menu(getExercise(items[i].ex).name, [
+      ...(others.length ? [{ label: items[i].ss ? 'הוסף תרגיל לסופרסט' : 'צור סופרסט עם...', run: () => supersetPicker(i, others) }] : []),
+      ...(items[i].ss ? [{ label: 'הוצא מהסופרסט', run: () => leaveSuperset(items, i) }] : []),
+      ...(i > 0 ? [{ label: 'הזז למעלה', run: move(-1) }] : []),
+      ...(i < items.length - 1 ? [{ label: 'הזז למטה', run: move(1) }] : []),
+      { label: 'החלף תרגיל', run: () => exercisePicker(([id]) => { items[i] = { ...newItem(id), ss: items[i].ss }; if (!items[i].ss) delete items[i].ss; persistEditor(); closeSheet(); render(); }, false) },
+      { label: 'הסר תרגיל', danger: true, run: () => { items.splice(i, 1); done(); } }
+    ]);
+  },
+  // בזמן עריכה מציגים היסטוריה בחלון, כדי לא לצאת מהמסך
+  'open-exercise-info': el => {
+    const ex = getExercise(el.dataset.id);
+    const hist = exerciseHistory(ex.id).slice(0, 5);
+    openSheet({ tall: true, html: `<h2><bdi>${esc(ex.name)}</bdi></h2><div class="scroll">
+      ${hist.map(h => `<div class="card"><small>${fmtDate(h.workout.start)}</small>${setsTable({ ex: ex.id, sets: h.sets })}</div>`).join('') || empty('אין היסטוריה', 'זו הפעם הראשונה בתרגיל הזה.')}
+      </div><button class="btn block" data-act="close-sheet">סגור</button>` });
+  },
+
+  'rest-add': el => addRest(+el.dataset.sec),
+  'rest-skip': () => stopRest(),
+  'rest-open': () => openRestSheet(),
+  'rest-pause': () => pauseRest(),
+
+  'open-workout': el => push('detail', { id: el.dataset.id }),
+  'workout-menu': el => {
+    const w = db.workouts.find(x => x.id === el.dataset.id);
+    menu(w.name, [
+      { label: 'עריכה', run: () => { ui.draft = clone(w); push('edit'); } },
+      { label: 'שמור כתבנית', run: () => routineFromWorkout(w) },
+      { label: 'בצע שוב', run: () => startWorkout({ name: w.name, items: w.items }) },
+      { label: 'מחיקה', danger: true, run: () => confirmSheet('למחוק את האימון?', 'אי אפשר לבטל את הפעולה.', 'מחק', () => { db.workouts = db.workouts.filter(x => x.id !== w.id); save(); back(); }) }
+    ]);
+  },
+  'save-as-routine': el => { routineFromWorkout(db.workouts.find(w => w.id === el.dataset.id)); el.remove(); },
+
+  'open-exercises': () => push('exercises'),
+  'open-exercise': el => { ui.exMetric = null; push('exercise', { id: el.dataset.id }); },
+  'page-muscle': el => { exState().muscle = el.dataset.m; render(); },
+  'page-equip': el => { exState().equip = el.dataset.m; render(); },
+  'clear-filters': () => { Object.assign(exState(), { q: '', muscle: '', equip: '' }); render(); },
+  'picker-muscle': el => { ui.sheet.muscle = el.dataset.m; refreshPicker(); },
+  'pick-exercise': el => {
+    const s = ui.sheet, id = el.dataset.id;
+    if (!s.multi) return s.onPick([id]);
+    s.selected = s.selected.includes(id) ? s.selected.filter(x => x !== id) : [...s.selected, id];
+    const scroll = $('#pickerResults').scrollTop;
+    refreshPicker();
+    $('#pickerResults').scrollTop = scroll;
+  },
+  'picker-done': () => ui.sheet.onPick(ui.sheet.selected),
+  'create-exercise': () => createExerciseSheet(),
+  'save-exercise': () => saveExercise(),
+  'delete-exercise': el => {
+    const id = el.dataset.id;
+    if (exerciseInUse(id)) return toast('התרגיל בשימוש באימון או בתבנית');
+    confirmSheet('למחוק את התרגיל?', getExercise(id).name, 'מחק', () => { db.custom = db.custom.filter(c => c.id !== id); save(); back(); });
+  },
+
+  'ex-metric': el => { ui.exMetric = el.dataset.m; render(); },
+  month: el => { ui.calendar = new Date(ui.calendar.getFullYear(), ui.calendar.getMonth() + +el.dataset.d, 1); render(); },
+  'open-day': el => {
+    const day = sortedWorkouts().filter(w => new Date(w.start).toDateString() === el.dataset.day);
+    if (day.length === 1) return push('detail', { id: day[0].id });
+    menu('אימונים ביום זה', day.map(w => ({ label: esc(w.name), run: () => push('detail', { id: w.id }) })));
+  },
+
+  'open-settings': () => push('settings'),
+
+  // התחלת אימון: ריק, או מאחת התבניות
+  'start-menu': () => {
+    if (!db.routines.length) return startWorkout(null);
+    menu('התחלת אימון', [
+      { label: `${icon('plus')} אימון ריק`, run: () => startWorkout(null) },
+      ...db.routines.map(r => ({ label: `<bdi>${esc(r.name)}</bdi>`, run: () => startWorkout(r) }))
+    ]);
+  },
+  'routine-seg': el => { ui.routineSeg = el.dataset.v; render(); },
+  'start-ready': el => startWorkout(readyToRoutine(READY_ROUTINES.find(r => r.id === el.dataset.id))),
+  'copy-ready': el => {
+    const r = readyToRoutine(READY_ROUTINES.find(x => x.id === el.dataset.id));
+    db.routines.push({ ...r, id: uid() });
+    save();
+    toast('נוסף לתבניות שלך');
+  },
+  'prog-metric': el => { ui.progMetric = el.dataset.v; render(); },
+  'prog-period': el => { ui.progPeriod = el.dataset.v; render(); },
+  setting: el => {
+    const { key, v } = el.dataset;
+    db.settings[key] = key === 'theme' ? v : key === 'rest' ? +v : v === 'true';
+    save();
+    applyTheme();
+    render();
+  },
+  export: () => exportBackup(),
+  import: () => $('#importFile').click(),
+
+  'close-sheet': () => closeSheet(),
+  option: el => {
+    const option = ui.sheet.options[+el.dataset.n];
+    closeSheet();
+    option.run();
+  }
+};
+
+document.addEventListener('click', e => {
+  const tip = e.target.closest('[data-tip]');
+  if (tip) tip.closest('.chart').querySelector('.readout').textContent = tip.dataset.tip;
+  const el = e.target.closest('[data-act]');
+  if (el) actions[el.dataset.act]?.(el);
+  if (storageProblem) { toast(storageProblem); storageProblem = ''; }
+});
+
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (el.dataset.search === 'picker') { ui.sheet.q = el.value; return refreshPicker(); }
+  if (el.dataset.search === 'page') {
+    const s = exState();
+    s.q = el.value;
+    $('#exResults').innerHTML = exerciseRows(el.value, s.muscle, 'open-exercise', [], s.equip);
+    return;
+  }
+  const field = el.dataset.field;
+  if (!field) return;
+  const data = editorData();
+  const { i, j } = el.dataset;
+  if (field === 'name') data.name = el.value;
+  else if (j === undefined) data.items[i][field] = el.value;
+  else {
+    const clean = el.value.replace(',', '.').replace(field === 'w' ? /[^\d.]/g : /\D/g, '');
+    if (clean !== el.value) el.value = clean;
+    data.items[i].sets[j][field] = clean;
+    updateLiveStats();
+  }
+  persistEditor();
+});
+
+document.addEventListener('change', e => {
+  if (e.target.matches('[data-prog-ex]')) { ui.progEx = e.target.value; render(); }
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.id === 'promptInput') actions['prompt-save']();
+});
+
+document.addEventListener('focusin', e => { if (e.target.classList.contains('cell')) e.target.select(); });
+
+// ---------- הפעלה ----------
+applyTheme();
+history.replaceState({ depth: 0 }, '');
+render(true);
+if (storageProblem) toast(storageProblem);
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+// מבקשים מהדפדפן לא למחוק את הנתונים כשחסר מקום
+navigator.storage?.persist?.().catch(() => {});

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VoltX – מסך חדר כושר</title>
+  <meta name="theme-color" content="#0F172A">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/display.css">
+</head>
+<body class="display">
+  <header class="dbar">
+    <b class="brand">VoltX</b>
+    <span id="dclock" class="dclock ltr"></span>
+    <span class="dcode">קוד חיבור: <b id="dcode" class="ltr">······</b> <span id="dstatus" class="dstatus"></span></span>
+    <form id="ytForm" class="ytform">
+      <input id="ytInput" type="url" class="search ltr" placeholder="הדבק קישור יוטיוב" aria-label="קישור יוטיוב">
+      <button class="btn primary" type="submit">הצג</button>
+      <button class="btn" type="button" id="ytToggle">הסתר סרטון</button>
+    </form>
+    <button class="btn" id="fullscreen" type="button">מסך מלא</button>
+  </header>
+  <main id="dmain">
+    <div id="athletes"></div>
+    <div id="video" hidden></div>
+  </main>
+  <script src="js/display.js"></script>
+</body>
+</html>
