@@ -17,6 +17,13 @@ powershell -ExecutionPolicy Bypass -File serve.ps1
 - **אייפון (Safari):** כפתור שיתוף ← "הוסף למסך הבית"
 - **אנדרואיד (Chrome):** תפריט ⋮ ← "התקנת האפליקציה"
 
+## כתובות
+
+- **האפליקציה (לטלפון):** https://voltx-lotan.github.io/voltx/
+- **מסך חדר הכושר (למחשב):** https://voltx-lotan.github.io/voltx/display.html
+
+כל שינוי שעולה לענף `main` ב-GitHub מתעדכן באתר תוך כדקה.
+
 ## מסך חדר כושר
 
 במחשב שבחדר הכושר פותחים את `display.html` (למשל `https://<הכתובת שלך>/display.html`) ולוחצים "מסך מלא". על המסך מופיע קוד בן 6 ספרות.
