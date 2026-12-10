@@ -142,12 +142,16 @@ function youtubeId(url) {
   return m ? m[1] : null;
 }
 
+// אייפון שפתח את הקישור ב-Safari ולא מהאפליקציה שבמסך הבית
+const iosBrowser = () => /iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone;
+
 function screenSheet() {
   const s = db.settings;
   openSheet({
     screen: true,
     html: `<h2>מסך חדר כושר</h2>
-      <p class="muted">פתח במחשב בחדר הכושר את <b class="ltr">display.html</b> של האפליקציה. יופיע שם קוד – הקלד אותו כאן.</p>
+      <p class="muted">הכי קל: לסרוק את קוד ה-QR שעל המסך במצלמה של הטלפון. אפשר גם להקליד כאן את 6 הספרות שמופיעות על המסך.</p>
+      ${iosBrowser() ? `<p class="note">באייפון, האפליקציה שבמסך הבית נפרדת מ-Safari. אם האימונים שלך שם, פתח אותה מהמסך הבית והקלד את הקוד${s.screenCode ? ` <b class="ltr">${esc(s.screenCode)}</b>` : ''}.</p>` : ''}
       <label>השם שלך (יופיע על המסך)<input id="screenName" class="search" maxlength="20" value="${esc(s.userName || '')}" placeholder="למשל: דני"></label>
       <label>קוד המסך<input id="screenCode" class="search ltr" inputmode="numeric" maxlength="6" value="${esc(s.screenCode || '')}" placeholder="123456" style="width:100%;letter-spacing:6px;text-align:center;font-size:22px"></label>
       <div class="row" style="margin-top:12px"><span class="screen-dot"></span><span id="screenStatus"></span></div>
@@ -164,7 +168,9 @@ Object.assign(actions, {
   'screen-connect': () => {
     const code = document.getElementById('screenCode').value.replace(/\D/g, '');
     if (code.length !== 6) return toast('הקוד צריך להיות 6 ספרות');
-    db.settings.userName = document.getElementById('screenName').value.trim();
+    const name = document.getElementById('screenName').value.trim();
+    if (!name) return toast('הקלד את השם שלך – הוא יופיע על המסך');
+    db.settings.userName = name;
     const changed = code !== db.settings.screenCode;
     db.settings.screenCode = code;
     save();
@@ -179,8 +185,25 @@ Object.assign(actions, {
   'screen-video': () => sendVideo(document.getElementById('screenVideo').value.trim())
 });
 
+// סריקת ה-QR במסך פותחת את האפליקציה עם ?screen=123456: שומרים את הקוד ומתחברים
+const scanned = new URLSearchParams(location.search).get('screen');
+if (/^\d{6}$/.test(scanned || '')) {
+  history.replaceState(history.state, '', location.pathname + location.hash);
+  if (scanned !== db.settings.screenCode) {
+    link.conn?.close();
+    Object.assign(link, { conn: null, retry: 0, status: 'off' });
+  }
+  db.settings.screenCode = scanned;
+  save();
+  // בפעם הראשונה צריך רק שם; אחר כך החיבור מיידי
+  if (!db.settings.userName) {
+    screenSheet();
+    toast('הקוד נקלט! הקלד את השם שלך ולחץ "התחבר"');
+  } else toast('מתחבר למסך...');
+}
+
 // מתחברים אוטומטית לקוד ששמור, וחוזרים לחיבור כשחוזרים לאפליקציה (המסך של הטלפון כבה)
-if (db.settings.screenCode) screenConnect();
+if (db.settings.screenCode && db.settings.userName) screenConnect();
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && db.settings.screenCode && link.status !== 'on') {
     clearTimeout(link.timer);

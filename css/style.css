@@ -268,3 +268,4 @@ label .search { margin-top: 4px; color: var(--text); }
 .screen-dot.s-error { background: var(--danger); }
 .screen-status { font-weight: 600; }
 .screen-status.s-on { color: var(--good); }
+.note { background: var(--field); border: 1px solid var(--line); border-radius: var(--r-btn); padding: 10px 12px; margin-top: 10px; font-size: 13px; }

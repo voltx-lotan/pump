@@ -2,6 +2,7 @@
 // עד שני טלפונים (או יותר) יכולים להתחבר לאותו מסך, כל אחד בעמודה משלו.
 const PEER_LIB = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
 const PEER_PREFIX = 'voltx-gym-';
+const QR_LIB = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js';
 const CODE_KEY = 'voltx.display.code', VIDEO_KEY = 'voltx.display.video', VIDEO_HIDDEN_KEY = 'voltx.display.videoHidden';
 
 const $ = s => document.querySelector(s);
@@ -29,19 +30,36 @@ function setStatus(text, ok) {
   $('#dstatus').className = 'dstatus ' + (ok ? 'ok' : 'bad');
 }
 
-function loadPeer() {
+function loadScript(src, name) {
   return new Promise((resolve, reject) => {
-    if (window.Peer) return resolve(window.Peer);
+    if (window[name]) return resolve(window[name]);
     const s = document.createElement('script');
-    s.src = PEER_LIB;
-    s.onload = () => resolve(window.Peer);
+    s.src = src;
+    s.onload = () => resolve(window[name]);
     s.onerror = reject;
     document.head.appendChild(s);
   });
 }
+const loadPeer = () => loadScript(PEER_LIB, 'Peer');
+
+// קוד QR שפותח את האפליקציה בטלפון עם קוד המסך מוכן – בלי להקליד
+let qr = { code: '', svg: '' };
+const pairUrl = () => new URL('./', location.href).href + '?screen=' + code;
+async function makeQr() {
+  try {
+    const qrcode = await loadScript(QR_LIB, 'qrcode');
+    const q = qrcode(0, 'M');
+    q.addData(pairUrl());
+    q.make();
+    qr = { code, svg: q.createSvgTag({ cellSize: 4, margin: 2, scalable: true, alt: 'קוד QR לחיבור הטלפון' }) };
+    $('#dqr').innerHTML = qr.svg;
+    render();
+  } catch (_) { setTimeout(makeQr, 10000); }
+}
 
 async function startPeer() {
   $('#dcode').textContent = code;
+  if (qr.code !== code) makeQr();
   setStatus('מתחבר...', false);
   let Peer;
   try { Peer = await loadPeer(); } catch (_) {
@@ -144,13 +162,14 @@ function athleteHtml(a) {
 
 function pairHtml() {
   return `<section class="pair">
-    <small>חיבור טלפון למסך</small>
-    <div class="bigcode ltr">${esc(code)}</div>
-    <ol>
-      <li>בטלפון, באפליקציית VoltX, לחץ על סמל המסך ${'📺'} למעלה.</li>
-      <li>הקלד את הקוד ואת השם שלך, ולחץ "התחבר".</li>
-      <li>אפשר לחבר גם טלפון של חבר – כל אחד יקבל עמודה משלו.</li>
-    </ol>
+    <div class="pairqr">${qr.code === code ? qr.svg : ''}</div>
+    <div>
+      <small>חיבור טלפון למסך</small>
+      <h2>סרוק את הקוד במצלמה של הטלפון</h2>
+      <p class="muted">או הקלד באפליקציה (סמל המסך 📺 למעלה) את הקוד:</p>
+      <div class="bigcode ltr">${esc(code)}</div>
+      <p class="muted">אפשר לחבר גם טלפון של חבר – כל אחד יקבל עמודה משלו.</p>
+    </div>
   </section>`;
 }
 
