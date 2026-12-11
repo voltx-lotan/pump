@@ -159,6 +159,20 @@ function recordsBroken(set, priorSets, type) {
   return PR_KEYS[type].filter(([k]) => now[k] > prior[k] + 1e-9).map(([, label]) => label);
 }
 
+// לכל סט ברשימה: האם שבר שיא ביחס להיסטוריה ולסטים שלפניו באותו אימון
+function recordFlags(exId, sets, before = Infinity, earlier = []) {
+  const type = getExercise(exId).type;
+  const history = exerciseHistory(exId, before).flatMap(h => h.sets);
+  if (!history.some(s => s.type !== 'W')) return sets.map(() => false);
+  const prior = [...history, ...earlier];
+  return sets.map(s => {
+    if (!s.done) return false;
+    const broke = recordsBroken(s, prior, type).length > 0;
+    prior.push(s);
+    return broke;
+  });
+}
+
 function workoutRecords(workout) {
   const out = [];
   for (const exId of new Set(workout.items.map(i => i.ex))) {

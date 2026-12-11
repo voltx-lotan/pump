@@ -325,6 +325,8 @@ function exerciseBlock(item, i, mode, data) {
   const cols = ex.type === 'wr' ? ['w', 'r'] : ex.type === 'bw' ? ['r'] : ['t'];
   const colName = { w: 'ק"ג', r: 'חזרות', t: 'שניות' };
   let working = 0;
+  const flags = checkable ? recordFlags(item.ex, item.sets, mode === 'edit' ? data.start : Infinity,
+    data.items.slice(0, i).filter(x => x.ex === item.ex).flatMap(x => x.sets.filter(s => s.done))) : [];
 
   const rows = item.sets.map((s, j) => {
     const label = s.type === 'N' ? ++working : s.type;
@@ -333,8 +335,8 @@ function exerciseBlock(item, i, mode, data) {
       data-field="${c}" data-i="${i}" data-j="${j}" value="${esc(s[c] ?? '')}"
       placeholder="${esc(before?.[c] ?? s.target?.[c] ?? '-')}" aria-label="${colName[c]}, סט ${j + 1}">`).join('');
     const done = s.done && mode !== 'routine';
-    return `<div class="setrow c${cols.length} ${checkable ? '' : 'nocheck'} ${done ? 'done' : ''}" role="row">
-      <button class="settype t${s.type}" data-act="set-menu" data-i="${i}" data-j="${j}" aria-label="סט ${j + 1}: סוג ומחיקה">${label}</button>
+    return `<div class="setrow c${cols.length} ${checkable ? '' : 'nocheck'} ${done ? 'done' : ''} ${flags[j] ? 'pr' : ''} ${s.type === 'W' ? 'warm' : ''}" role="row">
+      <button class="settype t${s.type}" data-act="set-menu" data-i="${i}" data-j="${j}" aria-label="סט ${j + 1}: סוג ומחיקה${flags[j] ? ', שיא חדש' : ''}">${label}${flags[j] ? '<i class="trophy">🏆</i>' : ''}</button>
       <span class="prev ltr" aria-label="פעם קודמת: ${before ? esc(setLabel(before, ex.type)) : 'אין'}">${before ? esc(ex.type === 'wr' ? `${fmtNum(num(before.w))} × ${num(before.r)}` : setLabel(before, ex.type)) : '–'}</span>
       ${inputs}
       ${checkable ? `<button class="check ${s.done ? 'on' : ''}" data-act="toggle-set" data-i="${i}" data-j="${j}" aria-label="סט ${j + 1} הושלם" aria-pressed="${!!s.done}"><span class="box">${icon('check')}</span></button>` : ''}
@@ -499,10 +501,10 @@ function routineFromWorkout(w) {
 }
 
 // ---------- פרטי אימון וסיכום ----------
-function setsTable(item) {
+function setsTable(item, flags = []) {
   const ex = getExercise(item.ex);
   let n = 0;
-  return item.sets.map(s => `<div class="line"><span class="settype t${s.type}">${s.type === 'N' ? ++n : s.type}</span><span class="ltr">${esc(setLabel(s, ex.type))}</span></div>`).join('');
+  return item.sets.map((s, j) => `<div class="line"><span class="settype t${s.type}">${s.type === 'N' ? ++n : s.type}</span><span class="ltr">${esc(setLabel(s, ex.type))}</span>${flags[j] ? '<span title="שיא חדש">🏆</span>' : ''}</div>`).join('');
 }
 
 function detailView(p) {
@@ -519,7 +521,7 @@ function detailView(p) {
         ${ssTag(i, w.items)}
         <button class="exname" data-act="open-exercise" data-id="${esc(ex.id)}">${avatar(ex)}<bdi>${esc(ex.name)}</bdi></button>
         ${i.note ? `<p class="muted">${esc(i.note)}</p>` : ''}
-        ${setsTable(i)}
+        ${setsTable(i, recordFlags(i.ex, i.sets, w.start, w.items.slice(0, k).filter(x => x.ex === i.ex).flatMap(x => x.sets)))}
       </section>`;
     }).join('')}`;
 }
@@ -543,6 +545,30 @@ function summaryView(p) {
 }
 
 // ---------- תרגילים ----------
+// הנקודות לגרף הקטן: התוצאה הטובה בכל אחד מ-8 האימונים האחרונים של כל תרגיל
+function trendPoints() {
+  const map = {};
+  for (const w of sortedWorkouts().reverse()) {
+    for (const id of new Set(w.items.map(i => i.ex))) {
+      const type = getExercise(id).type;
+      const best = bestsOf(w.items.filter(i => i.ex === id).flatMap(i => i.sets.filter(s => s.done)), type);
+      const v = type === 'wr' ? best.orm : type === 'bw' ? best.reps : best.time;
+      if (v > 0) (map[id] ||= []).push(v);
+    }
+  }
+  return map;
+}
+
+function spark(values = []) {
+  const v = values.slice(-8);
+  if (v.length < 2) return '';
+  const min = Math.min(...v), range = Math.max(...v) - min;
+  const points = v.map((y, i) => `${round(2 + i * 52 / (v.length - 1))},${range ? round(22 - (y - min) / range * 20) : 12}`).join(' ');
+  const change = v[v.length - 1] - v[0];
+  const [cls, text] = change > 0 ? ['rise', 'במגמת עלייה'] : change < 0 ? ['fall', 'במגמת ירידה'] : ['flat', 'ללא שינוי'];
+  return `<svg class="spark ${cls}" viewBox="0 0 56 24" role="img" aria-label="${text}"><polyline points="${points}"/></svg>`;
+}
+
 function exerciseRows(query, muscle, act, selected = [], equip = '') {
   const q = query.trim().toLowerCase();
   const list = allExercises()
@@ -553,8 +579,10 @@ function exerciseRows(query, muscle, act, selected = [], equip = '') {
     return empty('לא נמצא תרגיל', 'נסה חיפוש אחר, או צור תרגיל חדש.') +
       (act === 'open-exercise' && (q || muscle || equip) ? '<button class="btn block" data-act="clear-filters">נקה חיפוש וסינון</button>' : '');
   }
+  const trends = trendPoints();
   return list.map(e => `<button class="pick ${selected.includes(e.id) ? 'on' : ''}" data-act="${act}" data-id="${esc(e.id)}">
     ${avatar(e)}<span class="grow"><bdi>${esc(e.name)}</bdi><small>${MUSCLES[e.muscle] || ''} · ${EQUIPMENT[e.equipment] || ''}</small></span>
+    ${spark(trends[e.id])}
     ${selected.includes(e.id) ? icon('check') : ''}</button>`).join('');
 }
 

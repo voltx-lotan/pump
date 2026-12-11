@@ -1,5 +1,5 @@
 // עבודה בלי אינטרנט. קודם מנסים את הרשת כדי לקבל עדכונים, ואם אין, את המטמון.
-const CACHE = 'voltx-v6';
+const CACHE = 'voltx-v7';
 const FILES = ['./', 'index.html', 'css/style.css', 'css/glass.css', 'js/exercises.js', 'js/figures.js', 'js/core.js', 'js/app.js', 'js/screen.js', 'js/glass.js',
   'display.html', 'js/display.js', 'css/display.css',
   'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
