@@ -20,6 +20,11 @@ function checkLink() {
   if (!link.relay) return setLinkStatus('off');
   const now = Date.now();
   setLinkStatus(now - link.seen < 15000 ? 'on' : now - link.since < 10000 ? 'connecting' : 'error');
+  // חיבור שנראה תקין אבל המסך לא נשמע: השרת הפסיק להעביר הודעות בלי לסגור את החיבור. בונים אותו מחדש.
+  if (now - link.seen > 20000 && now - link.since > 20000 && !document.hidden) {
+    link.since = now;
+    link.relay.wake();
+  }
 }
 setInterval(checkLink, 1000);
 
@@ -98,7 +103,11 @@ function screenSnapshot() {
 function screenSend(now = false) {
   if (!link.relay) return;
   clearTimeout(link.sendTimer);
-  const go = () => link.relay?.send({ ...screenSnapshot(), now: stamp() });
+  const go = () => {
+    // תקלה בבניית התמונה לא עוצרת את הדופק: שולחים את האחרונה שהצליחה
+    try { link.last = screenSnapshot(); } catch (e) { console.error(e); }
+    if (link.last) link.relay?.send({ ...link.last, now: stamp() });
+  };
   if (now) go(); else link.sendTimer = setTimeout(go, 300);
 }
 saveListeners.push(() => screenSend());

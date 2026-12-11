@@ -51,6 +51,13 @@ function startLink() {
     onState: open => setStatus(open ? 'מוכן' : 'אין אינטרנט – מנסה שוב', open)
   });
   setInterval(() => relay.send({ type: 'screen' }), 4000);
+  // טלפון שנעלם בלי להיפרד: אולי השרת הפסיק להעביר הודעות. בונים את החיבור מחדש, לכל היותר פעם ב-20 שניות.
+  let healed = Date.now();
+  setInterval(() => {
+    const now = Date.now();
+    const quiet = [...athletes.values()].some(a => now - a.seen > 20000);
+    if (quiet && now - healed > 20000) { healed = now; relay.wake(); }
+  }, 5000);
 }
 
 // ---------- תצוגה ----------
