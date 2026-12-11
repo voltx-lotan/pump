@@ -190,3 +190,6 @@ small { font-size: 13px; line-height: 18px; }
 /* גלילה בלבד: בלי צביטה ובלי הקשה כפולה לזום */
 html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body:not(.display) input { font-size: max(16px, 1em); }
+
+/* מעבר העמוד מזיז את התוכן הצידה לרגע: בלי גלילה אופקית ובלי רעידה */
+html, body { overflow-x: clip; }

@@ -28,7 +28,7 @@ function fmtClock(sec) {
 }
 function fmtDuration(ms) {
   const m = Math.round(ms / 60000);
-  return m < 60 ? `${m} דק'` : `${Math.floor(m / 60)} ש' ${m % 60} דק'`;
+  return m < 60 ? `${m} דק'` : `${Math.floor(m / 60)} ש'${m % 60 ? ` ${m % 60} דק'` : ''}`;
 }
 function setLabel(s, type) {
   if (type === 'time') return fmtClock(num(s.t));
@@ -56,6 +56,8 @@ const ICONS = {
   folder: '<path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>'
 };
 const icon = n => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+// מספר עם שם עצם ביחיד או ברבים: "תרגיל אחד" / "3 תרגילים"
+const plural = (n, one, many) => (n === 1 ? one : `${n} ${many}`);
 const avatar = ex => `<span class="avatar">${exerciseFigure(ex) || esc(ex.name.trim().charAt(0).toUpperCase())}</span>`;
 
 // ---------- ניווט ----------
@@ -153,7 +155,7 @@ function workoutCard(w) {
       ${records ? stat('שיאים', '🏆 ' + records) : ''}
     </div>
     <ul class="exlist">${rows}</ul>
-    ${w.items.length > 3 ? `<small>ועוד ${w.items.length - 3} תרגילים</small>` : ''}
+    ${w.items.length > 3 ? `<small>ועוד ${plural(w.items.length - 3, 'תרגיל אחד', 'תרגילים')}</small>` : ''}
   </article>`;
 }
 
@@ -180,27 +182,27 @@ function homeView() {
   return `<header class="top"><h1>אימון</h1>
       <button class="iconbtn" data-act="screen-open" aria-label="מסך חדר כושר">${icon('tv')}${screenDot()}</button>
       <button class="iconbtn" data-act="tab" data-tab="history" aria-label="היסטוריה ולוח שנה">${icon('calendar')}</button>
-      <button class="iconbtn" data-act="open-settings" aria-label="פרופיל והגדרות">${icon('user')}</button></header>
+      <button class="iconbtn" data-act="open-settings" aria-label="הגדרות">${icon('user')}</button></header>
     ${db.active
       ? `<button class="btn primary block big" data-act="resume">${icon('play')} המשך אימון</button>`
       : `<button class="btn primary block big" data-act="start-menu">${icon('play')} התחל אימון</button>`}
     <div class="card">
-      <div class="row"><h2 class="grow">השבוע</h2>${weekStreak() ? `<small>🔥 רצף של ${weekStreak()} שבועות</small>` : ''}</div>
-      <small>${week.workouts} אימונים · ${fmtKg(week.volume)} · ${week.sets} סטים</small>
+      <div class="row"><h2 class="grow">השבוע</h2>${weekStreak() ? `<small>🔥 רצף של ${plural(weekStreak(), 'שבוע', 'שבועות')}</small>` : ''}</div>
+      <small>${plural(week.workouts, 'אימון אחד', 'אימונים')} · ${fmtKg(week.volume)} · ${plural(week.sets, 'סט אחד', 'סטים')}</small>
       <div class="wdays">${days}</div>
     </div>
     <div class="section"><h3>אימונים אחרונים</h3>${recent.length ? '<button class="btn ghost small" data-act="tab" data-tab="history">הכל</button>' : ''}</div>
     ${recent.length
       ? `<div class="list">${recent.map(w => listRow('open-workout', w.id, w.name,
-          `${fmtDate(w.start)} · ${fmtDuration(w.end - w.start)} · ${workoutSets(w)} סטים`)).join('')}</div>`
-      : empty('עוד אין אימונים', 'לחץ על "התחל אימון" כדי לתעד את האימון הראשון שלך.')}`;
+          `${fmtDate(w.start)} · ${fmtDuration(w.end - w.start)} · ${plural(workoutSets(w), 'סט אחד', 'סטים')}`)).join('')}</div>`
+      : empty('אין אימונים עדיין', 'לחץ על "התחל אימון" כדי לתעד את האימון הראשון שלך.')}`;
 }
 
 // ---------- לשונית תבניות ----------
 const routineCard = r => `<article class="card">
     <div class="row"><h2 class="grow">${esc(r.name)}</h2>
       <button class="iconbtn" data-act="routine-menu" data-id="${esc(r.id)}" aria-label="אפשרויות לתבנית">${icon('dots')}</button></div>
-    <small>${routineMuscles(r)} · ${r.items.length} תרגילים</small>
+    <small>${routineMuscles(r)} · ${plural(r.items.length, 'תרגיל אחד', 'תרגילים')}</small>
     <p class="muted"><bdi>${r.items.map(i => esc(getExercise(i.ex).name)).join(', ')}</bdi></p>
     <button class="btn primary block" data-act="start-routine" data-id="${esc(r.id)}">התחל אימון</button>
   </article>`;
@@ -221,11 +223,11 @@ function routinesView() {
   const top = header('תבניות', `<button class="iconbtn" data-act="new-routine" aria-label="תבנית חדשה">${icon('plus')}</button>`, false) + seg;
 
   if (ui.routineSeg === 'ready') {
-    return top + '<p class="muted">נקודת התחלה. החזרות הן יעד, ואת המשקל ממלאים באימון.</p>' + READY_ROUTINES.map(r => {
+    return top + '<p class="muted">נקודת פתיחה. החזרות הן יעד, ואת המשקל תמלא במהלך האימון.</p>' + READY_ROUTINES.map(r => {
       const full = readyToRoutine(r);
       return `<article class="card">
         <h2>${esc(r.name)}</h2>
-        <small>${routineMuscles(full)} · ${r.items.length} תרגילים</small>
+        <small>${routineMuscles(full)} · ${plural(r.items.length, 'תרגיל אחד', 'תרגילים')}</small>
         <p class="muted"><bdi>${full.items.map(i => esc(getExercise(i.ex).name)).join(', ')}</bdi></p>
         <div class="grid2">
           <button class="btn" data-act="copy-ready" data-id="${r.id}">הוסף לתבניות שלי</button>
@@ -314,7 +316,7 @@ function editorView(p) {
   html += data.items.map((item, i) => exerciseBlock(item, i, mode, data)).join('');
   if (!data.items.length) html += empty('בוא נתחיל', 'הוסף תרגיל כדי להתחיל לתעד.');
   html += `<button class="btn primary block" data-act="add-exercise">${icon('plus')} הוסף תרגיל</button>`;
-  if (mode === 'active') html += '<button class="btn block danger" data-act="discard">בטל אימון</button>';
+  if (mode === 'active') html += '<button class="btn block danger" data-act="discard">מחק אימון</button>';
   return html;
 }
 
@@ -466,8 +468,8 @@ function finishWorkout() {
     replacePage('summary', { id: workout.id });
   };
   // תמיד מאשרים, עם סיכום של מה שיישמר
-  const summary = `${completed} סטים הושלמו ב-${done.length} תרגילים.` +
-    (completed < total ? ` ${total - completed} סטים שלא סומנו לא יישמרו ולא ייכנסו לסטטיסטיקה.` : '');
+  const summary = `${plural(completed, 'סט אחד הושלם', 'סטים הושלמו')} ${done.length === 1 ? 'בתרגיל אחד' : `ב-${done.length} תרגילים`}.` +
+    (completed < total ? ` ${total - completed === 1 ? 'סט אחד שלא סומן לא יישמר.' : `${total - completed} סטים שלא סומנו לא יישמרו.`}` : '');
   confirmSheet('לסיים את האימון?', summary, 'סיים ושמור', commit, false);
 }
 
@@ -479,7 +481,7 @@ function saveDraft() {
   const isRoutine = editorMode() === 'routine';
   if (!isRoutine) {
     d.items = d.items.map(i => ({ ...i, sets: i.sets.filter(s => s.done) })).filter(i => i.sets.length);
-    if (!d.items.length) return toast('צריך לפחות סט אחד מסומן');
+    if (!d.items.length) return toast('סמן לפחות סט אחד');
   }
   normalizeSupersets(d.items);
   const list = isRoutine ? db.routines : db.workouts;
@@ -538,7 +540,7 @@ function summaryView(p) {
       <h2>${esc(w.name)}</h2>
       <div class="stats">${stat('משך', fmtDuration(w.end - w.start))}${stat('נפח', fmtKg(workoutVolume(w)))}${stat('סטים', workoutSets(w))}</div>
     </div>
-    ${records.length ? `<div class="card"><h2>🏆 שיאים חדשים</h2>${records.map(r => `<div class="line"><bdi class="grow">${esc(getExercise(r.ex).name)}</bdi><span class="muted">${r.label}: <span class="ltr">${r.key === 'time' ? fmtClock(r.value) : fmtNum(r.value)}</span></span></div>`).join('')}</div>` : ''}
+    ${records.length ? `<div class="card"><h2>🏆 שיאים חדשים</h2>${records.map(r => `<div class="line"><bdi class="grow">${esc(getExercise(r.ex).name)}</bdi><span class="muted">${r.label}: <span class="ltr">${r.key === 'time' ? fmtClock(r.value) : r.key === 'reps' ? fmtNum(r.value) : fmtNum(r.value) + ' kg'}</span></span></div>`).join('')}</div>` : ''}
     ${routine ? '' : `<button class="btn block" data-act="save-as-routine" data-id="${esc(w.id)}">שמור כתבנית</button>`}
     <button class="btn primary block" data-act="back">סגור</button>
   </div>`;
@@ -602,7 +604,7 @@ const exState = () => (page()?.name === 'exercises' ? page() : ui.exRoot);
 function exercisesView(p) {
   p.q ??= ''; p.muscle ??= ''; p.equip ??= '';
   const root = p === ui.exRoot;
-  return header('תרגילים', '<button class="btn" data-act="create-exercise">חדש</button>', !root) + `
+  return header('תרגילים', '<button class="btn" data-act="create-exercise">תרגיל חדש</button>', !root) + `
     <input class="search" type="search" data-search="page" value="${esc(p.q)}" placeholder="חיפוש תרגיל..." aria-label="חיפוש תרגיל">
     ${muscleChips(p.muscle, 'page-muscle')}
     ${equipChips(p.equip, 'page-equip')}
@@ -643,7 +645,7 @@ function exerciseView(p) {
       <div class="section"><h3>היסטוריה</h3></div>
       ${hist.map(h => `<article class="card tappable" data-act="open-workout" data-id="${esc(h.workout.id)}">
         <h2>${esc(h.workout.name)}</h2><small>${fmtDate(h.workout.start)}</small>${setsTable({ ex: ex.id, sets: h.sets })}</article>`).join('')}
-    ` : empty('אין עדיין נתונים', 'לאחר אימון עם התרגיל יופיעו כאן גרפים ושיאים.')}`;
+    ` : empty('אין עדיין נתונים', 'אחרי אימון עם התרגיל יופיעו כאן גרפים ושיאים.')}`;
 }
 
 // ---------- גרפים ----------
@@ -690,13 +692,13 @@ function lineChart(points, format) {
 function historyView() {
   const list = sortedWorkouts();
   let html = header('היסטוריה', '', false) + calendarCard();
-  if (!list.length) return html + empty('עוד אין אימונים', 'אימונים שתסיים יופיעו כאן לפי תאריך.');
+  if (!list.length) return html + empty('אין אימונים עדיין', 'אימונים שתסיים יופיעו כאן לפי תאריך.');
   let month = '';
   for (const w of list) {
     const m = new Date(w.start).toLocaleDateString('he-IL', { month: 'long', year: 'numeric' });
     if (m !== month) {
       const count = list.filter(x => new Date(x.start).toLocaleDateString('he-IL', { month: 'long', year: 'numeric' }) === m).length;
-      html += `<div class="section"><h3>${m}</h3><small>${count} אימונים</small></div>`;
+      html += `<div class="section"><h3>${m}</h3><small>${plural(count, 'אימון אחד', 'אימונים')}</small></div>`;
       month = m;
     }
     html += workoutCard(w);
@@ -758,20 +760,20 @@ function progressView() {
         `<option value="${esc(id)}" ${id === exId ? 'selected' : ''}>${esc(getExercise(id).name)}</option>`).join('')}</select></label>`;
     if (!points.length) return html + '<p class="muted" style="margin-top:12px">אין אימונים עם התרגיל הזה בתקופה שנבחרה.</p></div>';
     const firstV = points[0].value, lastV = points[points.length - 1].value;
-    html += `<div class="row" style="margin-top:12px"><div class="grow"><small>1RM משוער (נוסחת Epley)</small>
+    html += `<div class="row" style="margin-top:12px"><div class="grow"><small>1RM משוער</small>
         <h1 class="num">${fmtKg(lastV)}</h1></div>
         ${points.length > 1 ? `<small class="${lastV >= firstV ? 'up' : 'down'}"><span class="ltr">${lastV >= firstV ? '+' : ''}${fmtNum(lastV - firstV)} kg</span> בתקופה</small>` : ''}</div>
       ${lineChart(points.slice(-30), v => fmtKg(v))}
-      <small>הערכה בלבד: משקל × (1 + חזרות ÷ 30), מהסט הטוב בכל אימון.</small></div>`;
+      <small>הערכה לפי הסט הטוב ביותר בכל אימון.</small></div>`;
   } else {
     const { now, before, label } = periodBuckets(period);
     const sum = list => list.reduce((s, x) => s + x[metric], 0);
     const total = sum(now), prev = before ? sum(before) : 0;
-    const format = metric === 'volume' ? v => fmtKg(v) : v => `${v} סטים`;
+    const format = metric === 'volume' ? v => fmtKg(v) : v => plural(v, 'סט אחד', 'סטים');
     html += `<div class="card">
       <small>${metric === 'volume' ? 'נפח כולל' : 'סטים'} · ${PERIODS[period][0]}</small>
       <h1 class="num">${format(total)}</h1>
-      <small>${now.reduce((s, x) => s + x.workouts, 0)} אימונים${prev ? changeText(total, prev) : ''}</small>
+      <small>${plural(now.reduce((s, x) => s + x.workouts, 0), 'אימון אחד', 'אימונים')}${prev ? changeText(total, prev) : ''}</small>
       ${total ? lineChart(now.map(b => ({ label: label(b.start), value: Math.round(b[metric]) })), format)
         : '<p class="muted" style="margin-top:12px">אין אימונים בתקופה שנבחרה.</p>'}
     </div>`;
@@ -781,7 +783,7 @@ function progressView() {
   const top = muscles[0]?.[1] || 1;
   html += `<div class="card"><h2>סטים לפי שריר · ${PERIODS[period][0]}</h2>
     ${muscles.length ? muscles.map(([m, n]) => `<div class="muscle"><span>${MUSCLES[m] || m}</span><div><i style="width:${n / top * 100}%"></i></div><b class="num">${n}</b></div>`).join('')
-      : '<p class="muted">אין נתונים בתקופה הזו.</p>'}</div>`;
+      : '<p class="muted">אין נתונים בתקופה שנבחרה.</p>'}</div>`;
   return html;
 }
 
@@ -825,7 +827,7 @@ function settingsView() {
     <div class="card">${toggle('sound', 'צליל בסוף מנוחה')}
       ${toggle('vibrate', 'רטט בסוף מנוחה')}<small>רטט לא נתמך באייפון.</small></div>
     <div class="card"><h2>גיבוי</h2>
-      <p class="muted">הנתונים נשמרים רק במכשיר הזה. כדאי לייצא גיבוי מדי פעם, וכך גם מעבירים בין טלפונים.</p>
+      <p class="muted">הנתונים נשמרים רק במכשיר הזה. כדאי לייצא גיבוי מדי פעם. בעזרתו אפשר גם להעביר את הנתונים לטלפון אחר.</p>
       <button class="btn block" data-act="export">ייצוא גיבוי</button>
       <button class="btn block" data-act="import">שחזור מגיבוי</button>
     </div>`;
@@ -846,7 +848,7 @@ $('#importFile').addEventListener('change', async e => {
   if (!file) return;
   try {
     const data = normalizeDb(JSON.parse(await file.text()));
-    confirmSheet('לשחזר מגיבוי?', `הגיבוי מכיל ${data.workouts.length} אימונים. הוא יחליף את כל הנתונים במכשיר.`, 'שחזר', () => {
+    confirmSheet('לשחזר מגיבוי?', `הגיבוי מכיל ${plural(data.workouts.length, 'אימון אחד', 'אימונים')}. הוא יחליף את כל הנתונים במכשיר.`, 'שחזר', () => {
       db = data;
       save();
       applyTheme();
@@ -854,7 +856,7 @@ $('#importFile').addEventListener('change', async e => {
       toast('הנתונים שוחזרו');
     });
   } catch (_) {
-    toast('הקובץ אינו גיבוי תקין של VoltX');
+    toast('זה לא קובץ גיבוי תקין');
   }
 });
 
@@ -899,8 +901,8 @@ function confirmSheet(title, text, okLabel, onOk, danger = true) {
 function exercisePicker(onPick, multi = true) {
   const sheet = { tall: true, picker: true, q: '', muscle: '', selected: [], onPick, multi };
   sheet.html = `<div class="row"><h2 class="grow">${multi ? 'הוספת תרגילים' : 'החלפת תרגיל'}</h2>
-      <button class="btn" data-act="create-exercise">חדש</button></div>
-    <input class="search" data-search="picker" placeholder="חיפוש תרגיל" aria-label="חיפוש">
+      <button class="btn" data-act="create-exercise">תרגיל חדש</button></div>
+    <input class="search" data-search="picker" placeholder="חיפוש תרגיל..." aria-label="חיפוש תרגיל">
     <div id="pickerChips">${muscleChips('', 'picker-muscle')}</div>
     <div id="pickerResults" class="scroll">${exerciseRows('', '', 'pick-exercise')}</div>
     <div id="pickerFoot"></div>`;
@@ -912,7 +914,7 @@ function refreshPicker() {
   $('#pickerChips').innerHTML = muscleChips(s.muscle, 'picker-muscle');
   $('#pickerResults').innerHTML = exerciseRows(s.q, s.muscle, 'pick-exercise', s.selected);
   $('#pickerFoot').innerHTML = s.selected.length
-    ? `<button class="btn primary block" data-act="picker-done">הוסף ${s.selected.length} תרגילים</button>` : '';
+    ? `<button class="btn primary block" data-act="picker-done">${s.selected.length === 1 ? 'הוסף תרגיל' : `הוסף ${s.selected.length} תרגילים`}</button>` : '';
 }
 
 function createExerciseSheet() {
@@ -1146,13 +1148,13 @@ const actions = {
     const r = db.routines.find(x => x.id === el.dataset.id);
     const moveTo = id => () => { if (id) r.folder = id; else delete r.folder; save(); render(); };
     menu(r.name, [
-      { label: 'עריכה', run: () => { ui.draft = clone(r); push('routine'); } },
+      { label: 'ערוך', run: () => { ui.draft = clone(r); push('routine'); } },
       ...(db.folders.length ? [{ label: 'העבר לתיקייה', run: () => menu('העבר לתיקייה', [
         ...db.folders.map(f => ({ label: `<bdi>${esc(f.name)}</bdi>`, on: r.folder === f.id, run: moveTo(f.id) })),
         { label: 'ללא תיקייה', on: !folderOf(r), run: moveTo(null) }
       ]) }] : []),
-      { label: 'שכפול', run: () => { db.routines.push({ ...clone(r), id: uid(), name: r.name + ' (עותק)' }); save(); render(); } },
-      { label: 'מחיקה', danger: true, run: () => confirmSheet('למחוק את התבנית?', r.name, 'מחק', () => { db.routines = db.routines.filter(x => x.id !== r.id); save(); render(); }) }
+      { label: 'שכפל', run: () => { db.routines.push({ ...clone(r), id: uid(), name: r.name + ' (עותק)' }); save(); render(); } },
+      { label: 'מחק', danger: true, run: () => confirmSheet('למחוק את התבנית?', r.name, 'מחק', () => { db.routines = db.routines.filter(x => x.id !== r.id); save(); render(); }) }
     ]);
   },
 
@@ -1168,10 +1170,10 @@ const actions = {
     const move = d => () => { [db.folders[at], db.folders[at + d]] = [db.folders[at + d], f]; save(); render(); };
     menu(f.name, [
       { label: 'תבנית חדשה בתיקייה', run: () => { ui.draft = { id: uid(), name: '', items: [], folder: f.id }; push('routine'); } },
-      { label: 'שינוי שם', run: () => promptSheet('שינוי שם', f.name, 'שמור', name => { f.name = name; }) },
+      { label: 'שנה שם', run: () => promptSheet('שנה שם', f.name, 'שמור', name => { f.name = name; }) },
       ...(at > 0 ? [{ label: 'הזז למעלה', run: move(-1) }] : []),
       ...(at < db.folders.length - 1 ? [{ label: 'הזז למטה', run: move(1) }] : []),
-      { label: 'מחיקת התיקייה', danger: true, run: () => confirmSheet('למחוק את התיקייה?', 'התבניות שבתוכה לא יימחקו, הן יעברו ל"ללא תיקייה".', 'מחק', () => {
+      { label: 'מחק תיקייה', danger: true, run: () => confirmSheet('למחוק את התיקייה?', 'התבניות שבתוכה לא יימחקו, הן יעברו ל"ללא תיקייה".', 'מחק', () => {
         db.folders = db.folders.filter(x => x.id !== f.id);
         db.routines.forEach(r => { if (r.folder === f.id) delete r.folder; });
         save();
@@ -1190,13 +1192,13 @@ const actions = {
   },
 
   'active-menu': () => menu('אימון', [
-    { label: 'שינוי שם', run: () => promptSheet('שם האימון', db.active.name, 'שמור', name => { db.active.name = name; }) },
+    { label: 'שנה שם', run: () => promptSheet('שם האימון', db.active.name, 'שמור', name => { db.active.name = name; }) },
     { label: 'הוסף תרגיל', run: () => actions['add-exercise']() },
-    { label: 'בטל אימון', danger: true, run: () => actions.discard() }
+    { label: 'מחק אימון', danger: true, run: () => actions.discard() }
   ]),
 
   'editor-save': () => (editorMode() === 'active' ? finishWorkout() : saveDraft()),
-  discard: () => confirmSheet('לבטל את האימון?', 'כל מה שתיעדת באימון הזה יימחק.', 'בטל אימון', () => {
+  discard: () => confirmSheet('למחוק את האימון?', 'כל מה שתיעדת באימון הזה יימחק.', 'מחק', () => {
     db.active = null;
     stopRest();
     save();
@@ -1280,10 +1282,10 @@ const actions = {
   'workout-menu': el => {
     const w = db.workouts.find(x => x.id === el.dataset.id);
     menu(w.name, [
-      { label: 'עריכה', run: () => { ui.draft = clone(w); push('edit'); } },
+      { label: 'ערוך', run: () => { ui.draft = clone(w); push('edit'); } },
       { label: 'שמור כתבנית', run: () => routineFromWorkout(w) },
       { label: 'בצע שוב', run: () => startWorkout({ name: w.name, items: w.items }) },
-      { label: 'מחיקה', danger: true, run: () => confirmSheet('למחוק את האימון?', 'אי אפשר לבטל את הפעולה.', 'מחק', () => { db.workouts = db.workouts.filter(x => x.id !== w.id); save(); back(); }) }
+      { label: 'מחק', danger: true, run: () => confirmSheet('למחוק את האימון?', 'אי אפשר לבטל את הפעולה.', 'מחק', () => { db.workouts = db.workouts.filter(x => x.id !== w.id); save(); back(); }) }
     ]);
   },
   'save-as-routine': el => { routineFromWorkout(db.workouts.find(w => w.id === el.dataset.id)); el.remove(); },
@@ -1335,7 +1337,7 @@ const actions = {
     const r = readyToRoutine(READY_ROUTINES.find(x => x.id === el.dataset.id));
     db.routines.push({ ...r, id: uid() });
     save();
-    toast('נוסף לתבניות שלך');
+    toast('נוסף לתבניות שלי');
   },
   'prog-metric': el => { ui.progMetric = el.dataset.v; render(); },
   'prog-period': el => { ui.progPeriod = el.dataset.v; render(); },

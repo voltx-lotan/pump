@@ -22,7 +22,7 @@ function loadDb() {
   } catch (e) {
     // לא דורסים נתונים פגומים: שומרים עותק בצד
     try { if (raw) localStorage.setItem(STORE_KEY + '.corrupt', raw); } catch (_) {}
-    storageProblem = 'לא הצלחתי לקרוא את הנתונים השמורים';
+    storageProblem = 'לא ניתן לקרוא את הנתונים השמורים';
     return emptyDb();
   }
 }
@@ -54,7 +54,7 @@ function save() {
     localStorage.setItem(STORE_KEY, JSON.stringify(db));
     return true;
   } catch (e) {
-    storageProblem = 'השמירה נכשלה, ייתכן שאין מקום. כדאי לייצא גיבוי';
+    storageProblem = 'השמירה נכשלה – ייתכן שהמכשיר מלא. כדאי לייצא גיבוי בהגדרות';
     return false;
   }
 }
@@ -146,9 +146,9 @@ function bestsOf(sets, type) {
 }
 
 const PR_KEYS = {
-  wr: [['weight', 'משקל כבד ביותר'], ['orm', '1RM משוער']],
-  bw: [['reps', 'שיא חזרות']],
-  time: [['time', 'הזמן הארוך ביותר']]
+  wr: [['weight', 'משקל מרבי'], ['orm', '1RM משוער']],
+  bw: [['reps', 'חזרות מרביות']],
+  time: [['time', 'זמן מרבי']]
 };
 
 // אילו שיאים הסט שובר ביחס לסטים קודמים. בלי היסטוריה אין שיא.
@@ -271,7 +271,7 @@ function trackedExercises() {
 
 // תבניות מוכנות לבחירה. [מזהה תרגיל, סטים, חזרות]
 const READY_ROUTINES = [
-  { id: 'r-push', name: 'Push – חזה, כתפיים, יד אחורית', items: [['bench-bb', 4, 8], ['incline-db', 3, 10], ['ohp-db', 3, 10], ['lat-raise-db', 3, 15], ['pushdown-rope', 3, 12]] },
+  { id: 'r-push', name: 'Push – חזה, כתפיים ויד אחורית', items: [['bench-bb', 4, 8], ['incline-db', 3, 10], ['ohp-db', 3, 10], ['lat-raise-db', 3, 15], ['pushdown-rope', 3, 12]] },
   { id: 'r-pull', name: 'Pull – גב ויד קדמית', items: [['deadlift', 3, 5], ['lat-pulldown', 3, 10], ['row-cable', 3, 10], ['face-pull', 3, 15], ['curl-db', 3, 12]] },
   { id: 'r-legs', name: 'Legs – רגליים', items: [['squat-bb', 4, 6], ['rdl-bb', 3, 8], ['leg-press', 3, 12], ['leg-curl-seated', 3, 12], ['calf-standing', 4, 15]] },
   { id: 'r-upper', name: 'Upper – פלג גוף עליון', items: [['bench-bb', 4, 8], ['row-bb', 4, 8], ['ohp-db', 3, 10], ['lat-pulldown', 3, 10], ['curl-db', 2, 12], ['pushdown', 2, 12]] },

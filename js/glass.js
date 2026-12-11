@@ -30,31 +30,37 @@
     if (bar.querySelector(':scope > .lens')) return;
     const on = bar.querySelector(':scope > button.on');
     if (!on || !on.offsetWidth) return;
+    const key = keyOf(bar), to = { x: on.offsetLeft, w: on.offsetWidth }, from = last.get(key) || to;
     const lens = document.createElement('i');
     lens.className = 'lens';
     lens.setAttribute('aria-hidden', 'true');
+    // הבועה החדשה מופיעה ישר במקום הקודם שלה, בלי לגלוש מהקצה של הסרגל
+    lens.style.transition = 'none';
     bar.prepend(lens);
-    const key = keyOf(bar), to = { x: on.offsetLeft, w: on.offsetWidth }, from = last.get(key) || to;
     place(lens, from);
-    if (from.x !== to.x) {
-      lens.getBoundingClientRect();   // מקבע את נקודת ההתחלה לפני התזוזה
+    void lens.offsetWidth;
+    lens.style.transition = '';
+    if (from.x !== to.x || from.w !== to.w) {
       place(lens, to);
-      fly(lens);
+      if (from.x !== to.x) fly(lens);
     }
     last.set(key, to);
   }
   const all = () => document.querySelectorAll(BARS).forEach(enhance);
 
-  // מעבר רך בין עמודים. רק כשהעמוד מתחלף, לא בכל רינדור (סימון סט וכדומה)
+  // מעברי עמוד כמו ב-iOS: החלפת לשונית מיידית, כניסה לעמוד מחליקה פנימה ויציאה ממנו מחליקה החוצה
   const screen = document.getElementById('screen');
   const where = () => ui.tab + '/' + ui.stack.map(p => p.name).join('/');
-  let shown = where();
+  let shown = where(), depth = ui.stack.length;
   function softPage() {
-    const now = where();
+    const now = where(), d = ui.stack.length;
     if (now === shown) return;
-    shown = now;
-    if (!reduce.matches) screen.animate([{ opacity: 0, translate: '0 4px' }, { opacity: 1, translate: '0 0' }],
-      { duration: 320, easing: 'cubic-bezier(.25, .1, .25, 1)' });
+    const dir = d > depth ? 1 : d < depth ? -1 : 0;
+    shown = now; depth = d;
+    if (!dir || reduce.matches) return;
+    // בעברית העמוד החדש נכנס משמאל
+    screen.animate([{ opacity: .4, translate: `${-dir * 28}px 0` }, { opacity: 1, translate: '0 0' }],
+      { duration: 340, easing: 'cubic-bezier(.2, .8, .2, 1)' });
   }
 
   new MutationObserver(() => { softPage(); all(); }).observe(document.body, { childList: true, subtree: true });

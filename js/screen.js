@@ -19,7 +19,7 @@ function loadPeer() {
 
 const link = { peer: null, conn: null, status: 'off', retry: 0, timer: 0, sendTimer: 0 };
 window.screenLink = link;
-const STATUS_TEXT = { off: 'לא מחובר', connecting: 'מתחבר...', on: 'מחובר למסך', error: 'אין חיבור – מנסה שוב' };
+const STATUS_TEXT = { off: 'לא מחובר', connecting: 'מתחבר…', on: 'מחובר למסך', error: 'אין חיבור – מנסה שוב' };
 
 function setLinkStatus(s) {
   link.status = s;
@@ -54,7 +54,7 @@ async function screenConnect() {
     conn.on('error', () => { if (link.conn === conn) screenLost(); });
     screenSend(true);
   } catch (e) {
-    screenLost(e?.type === 'peer-unavailable' ? 'המסך לא נמצא. בדוק שהקוד נכון ושהמסך פתוח' : e?.message === 'no-lib' ? 'אין אינטרנט – אי אפשר להתחבר למסך' : '');
+    screenLost(e?.type === 'peer-unavailable' ? 'לא נמצא מסך עם הקוד הזה. בדוק שהמסך פתוח' : e?.message === 'no-lib' ? 'אין אינטרנט – לא ניתן להתחבר' : '');
   }
 }
 
@@ -130,7 +130,7 @@ saveListeners.push(() => screenSend());
 setInterval(() => screenSend(true), 10000);
 
 function sendVideo(url) {
-  if (!youtubeId(url)) return toast('זה לא נראה כמו קישור יוטיוב');
+  if (!youtubeId(url)) return toast('זה לא קישור יוטיוב');
   if (link.status !== 'on') return toast('המסך לא מחובר');
   link.conn.send({ type: 'video', url, id: deviceId() });
   toast('הסרטון נשלח למסך');
@@ -150,10 +150,10 @@ function screenSheet() {
   openSheet({
     screen: true,
     html: `<h2>מסך חדר כושר</h2>
-      <p class="muted">הכי קל: לסרוק את קוד ה-QR שעל המסך במצלמה של הטלפון. אפשר גם להקליד כאן את 6 הספרות שמופיעות על המסך.</p>
-      ${iosBrowser() ? `<p class="note">באייפון, האפליקציה שבמסך הבית נפרדת מ-Safari. אם האימונים שלך שם, פתח אותה מהמסך הבית והקלד את הקוד${s.screenCode ? ` <b class="ltr">${esc(s.screenCode)}</b>` : ''}.</p>` : ''}
+      <p class="muted">סרוק במצלמה את קוד ה-QR שעל המסך, או הקלד כאן את 6 הספרות שמופיעות עליו.</p>
+      ${iosBrowser() ? `<p class="note">באייפון, האפליקציה שבמסך הבית שומרת נתונים בנפרד מ-Safari. אם האימונים שלך שם, פתח אותה והקלד את קוד החיבור${s.screenCode ? ` <b class="ltr">${esc(s.screenCode)}</b>` : ''}.</p>` : ''}
       <label>השם שלך (יופיע על המסך)<input id="screenName" class="search" maxlength="20" value="${esc(s.userName || '')}" placeholder="למשל: דני"></label>
-      <label>קוד המסך<input id="screenCode" class="search ltr" inputmode="numeric" maxlength="6" value="${esc(s.screenCode || '')}" placeholder="123456" style="width:100%;letter-spacing:6px;text-align:center;font-size:22px"></label>
+      <label>קוד חיבור<input id="screenCode" class="search ltr" inputmode="numeric" maxlength="6" value="${esc(s.screenCode || '')}" placeholder="123456" style="width:100%;letter-spacing:6px;text-align:center;font-size:22px"></label>
       <div class="row" style="margin-top:12px"><span class="screen-dot"></span><span id="screenStatus"></span></div>
       <button class="btn primary block" data-act="screen-connect">התחבר</button>
       ${s.screenCode ? '<button class="btn block danger" data-act="screen-off">נתק</button>' : ''}

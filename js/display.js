@@ -60,7 +60,7 @@ async function makeQr() {
 async function startPeer() {
   $('#dcode').textContent = code;
   if (qr.code !== code) makeQr();
-  setStatus('מתחבר...', false);
+  setStatus('מתחבר…', false);
   let Peer;
   try { Peer = await loadPeer(); } catch (_) {
     setStatus('אין אינטרנט – מנסה שוב', false);
@@ -73,7 +73,7 @@ async function startPeer() {
     conn.on('data', msg => receive(msg, conn));
     conn.on('close', () => { for (const a of athletes.values()) if (a.conn === conn) a.conn = null; });
   });
-  peer.on('disconnected', () => { setStatus('מתחבר מחדש...', false); try { peer.reconnect(); } catch (_) {} });
+  peer.on('disconnected', () => { setStatus('מתחבר מחדש…', false); try { peer.reconnect(); } catch (_) {} });
   peer.on('error', e => {
     if (e.type === 'unavailable-id') {
       // אחרי רענון השרת זוכר את הקוד הישן לכמה שניות; מנסים שוב לפני שמחליפים קוד
@@ -124,8 +124,8 @@ function athleteHtml(a) {
   const s = a.state, now = Date.now() + a.skew;
   const stale = Date.now() - a.seen > 30000;
   const head = `<header class="athead"><b>${esc(s.user)}</b>${s.active ? `<span>${esc(s.name)}</span>` : ''}
-    ${stale ? '<span class="lost">החיבור לטלפון נותק</span>' : '<span class="live" title="מחובר"></span>'}</header>`;
-  if (!s.active) return `<section class="ath idle">${head}<div class="wait">מחובר. מחכה לתחילת אימון…</div></section>`;
+    ${stale ? '<span class="lost">הטלפון התנתק</span>' : '<span class="live" title="מחובר"></span>'}</header>`;
+  if (!s.active) return `<section class="ath idle">${head}<div class="wait">מחובר – מחכה לתחילת אימון</div></section>`;
 
   const restLeft = s.rest.paused ? s.rest.paused / 1000 : s.rest.end ? (s.rest.end - now) / 1000 : 0;
   const resting = restLeft > 0;
@@ -148,7 +148,7 @@ function athleteHtml(a) {
           <div class="setinfo">סט ${n.j + 1} מתוך ${item.sets.length}${typeLabel[set.type] ? ` · ${typeLabel[set.type]}` : ''}</div>
           <div class="target ltr">${esc(setText(set, item.type)) || '—'}</div>
           ${set.prev ? `<div class="prevline">פעם קודמת: <span class="ltr">${esc(set.prev)}</span></div>` : ''}
-          ${item.note ? `<div class="prevline">📝 ${esc(item.note)}</div>` : ''}
+          ${item.note ? `<div class="prevline">הערה: ${esc(item.note)}</div>` : ''}
         </div>`
       : '<div class="now"><h2>כל הסטים הושלמו 💪</h2><div class="setinfo">אפשר לסיים את האימון בטלפון</div></div>';
 
@@ -159,7 +159,7 @@ function athleteHtml(a) {
 
   return `<section class="ath ${stale ? 'stale' : ''}">${head}
     <div class="astats">
-      <span>⏱ <b class="ltr">${fmtClock((now - s.start) / 1000)}</b></span>
+      <span>זמן <b class="ltr">${fmtClock((now - s.start) / 1000)}</b></span>
       <span>סטים <b class="ltr">${s.setsDone} / ${s.setsTotal}</b></span>
       <span>נפח <b class="ltr">${fmtNum(s.volume)}</b> ק"ג</span>
     </div>
@@ -174,9 +174,9 @@ function pairHtml() {
     <div>
       <small>חיבור טלפון למסך</small>
       <h2>סרוק את הקוד במצלמה של הטלפון</h2>
-      <p class="muted">או הקלד באפליקציה (סמל המסך 📺 למעלה) את הקוד:</p>
+      <p class="muted">או הקלד באפליקציה את קוד החיבור (סמל המסך בראש מסך האימון):</p>
       <div class="bigcode ltr">${esc(code)}</div>
-      <p class="muted">אפשר לחבר גם טלפון של חבר – כל אחד יקבל עמודה משלו.</p>
+      <p class="muted">אפשר לחבר כמה טלפונים – לכל מתאמן עמודה משלו.</p>
     </div>
   </section>`;
 }
