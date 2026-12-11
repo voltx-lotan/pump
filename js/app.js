@@ -10,7 +10,7 @@ const ui = {
   calendar: new Date(),
   exMetric: null,
   routineSeg: 'mine',
-  exRoot: { q: '', muscle: '', equip: '' },   // חיפוש בלשונית התרגילים
+  exRoot: { q: '', muscle: '' },   // חיפוש בלשונית התרגילים
   progMetric: 'volume', progPeriod: '3m', progEx: null,
   tip: null
 };
@@ -579,15 +579,15 @@ function spark(values = []) {
   return `<svg class="spark ${cls}" viewBox="0 0 56 24" role="img" aria-label="${text}"><polyline points="${points}"/></svg>`;
 }
 
-function exerciseRows(query, muscle, act, selected = [], equip = '') {
+function exerciseRows(query, muscle, act, selected = []) {
   const q = query.trim().toLowerCase();
   const list = allExercises()
-    .filter(e => (!muscle || e.muscle === muscle) && (!equip || e.equipment === equip) &&
+    .filter(e => (!muscle || e.muscle === muscle) &&
       (!q || e.name.toLowerCase().includes(q) || MUSCLES[e.muscle]?.includes(q)))
     .sort((a, b) => a.name.localeCompare(b.name));
   if (!list.length) {
     return empty('לא נמצא תרגיל', 'נסה חיפוש אחר, או צור תרגיל חדש.') +
-      (act === 'open-exercise' && (q || muscle || equip) ? '<button class="btn block" data-act="clear-filters">נקה חיפוש וסינון</button>' : '');
+      (act === 'open-exercise' && (q || muscle) ? '<button class="btn block" data-act="clear-filters">נקה חיפוש וסינון</button>' : '');
   }
   const trends = trendPoints();
   return list.map(e => `<button class="pick ${selected.includes(e.id) ? 'on' : ''}" data-act="${act}" data-id="${esc(e.id)}">
@@ -601,22 +601,17 @@ const muscleChips = (current, act) => `<div class="chips">
   ${Object.entries(MUSCLES).map(([k, v]) => `<button class="chip ${current === k ? 'on' : ''}" data-act="${act}" data-m="${k}">${v}</button>`).join('')}
 </div>`;
 
-const equipChips = (current, act) => `<div class="chips" aria-label="ציוד">
-  <button class="chip ${current ? '' : 'on'}" data-act="${act}" data-m="">כל הציוד</button>
-  ${Object.entries(EQUIPMENT).map(([k, v]) => `<button class="chip ${current === k ? 'on' : ''}" data-act="${act}" data-m="${k}">${v}</button>`).join('')}
-</div>`;
 
 // מצב החיפוש: בלשונית נשמר ב-ui.exRoot, ובמסך שנפתח מעל – בדף עצמו
 const exState = () => (page()?.name === 'exercises' ? page() : ui.exRoot);
 
 function exercisesView(p) {
-  p.q ??= ''; p.muscle ??= ''; p.equip ??= '';
+  p.q ??= ''; p.muscle ??= '';
   const root = p === ui.exRoot;
   return header('תרגילים', '<button class="btn" data-act="create-exercise">תרגיל חדש</button>', !root) + `
     <input class="search" type="search" data-search="page" value="${esc(p.q)}" placeholder="חיפוש תרגיל..." aria-label="חיפוש תרגיל">
     ${muscleChips(p.muscle, 'page-muscle')}
-    ${equipChips(p.equip, 'page-equip')}
-    <div id="exResults">${exerciseRows(p.q, p.muscle, 'open-exercise', [], p.equip)}</div>`;
+    <div id="exResults">${exerciseRows(p.q, p.muscle, 'open-exercise')}</div>`;
 }
 
 const EX_METRICS = {
@@ -1301,8 +1296,7 @@ const actions = {
   'open-exercises': () => push('exercises'),
   'open-exercise': el => { ui.exMetric = null; push('exercise', { id: el.dataset.id }); },
   'page-muscle': el => { exState().muscle = el.dataset.m; render(); },
-  'page-equip': el => { exState().equip = el.dataset.m; render(); },
-  'clear-filters': () => { Object.assign(exState(), { q: '', muscle: '', equip: '' }); render(); },
+  'clear-filters': () => { Object.assign(exState(), { q: '', muscle: '' }); render(); },
   'picker-muscle': el => { ui.sheet.muscle = el.dataset.m; refreshPicker(); },
   'pick-exercise': el => {
     const s = ui.sheet, id = el.dataset.id;
@@ -1387,7 +1381,7 @@ document.addEventListener('input', e => {
   if (el.dataset.search === 'page') {
     const s = exState();
     s.q = el.value;
-    $('#exResults').innerHTML = exerciseRows(el.value, s.muscle, 'open-exercise', [], s.equip);
+    $('#exResults').innerHTML = exerciseRows(el.value, s.muscle, 'open-exercise');
     return;
   }
   const field = el.dataset.field;
