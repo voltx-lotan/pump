@@ -18,16 +18,12 @@
     lens.style.setProperty('--shine', Math.round(12 + at * 76) + '%');
   }
 
-  // בזמן תנועה הבועה מתנפחת, נעשית צלולה ומתנדנדת כמו טיפה
+  // בזמן תנועה הבועה גדלה מעט ונעשית עדשה צלולה (העיצוב ב-CSS), ואז חוזרת בעדינות
   function fly(lens) {
     if (reduce.matches) return;
     lens.classList.add('moving');
     clearTimeout(timers.get(lens));
-    timers.set(lens, setTimeout(() => lens.classList.remove('moving'), 420));
-    lens.animate([
-      { scale: '1 1' }, { scale: '1.34 .9', offset: .22 }, { scale: '1.08 1.2', offset: .46 },
-      { scale: '.93 1.06', offset: .68 }, { scale: '1.03 .98', offset: .85 }, { scale: '1 1' }
-    ], { duration: 760, easing: 'cubic-bezier(.37, 0, .4, 1)', composite: 'add' });
+    timers.set(lens, setTimeout(() => lens.classList.remove('moving'), 380));
   }
 
   function enhance(bar) {
@@ -57,8 +53,8 @@
     const now = where();
     if (now === shown) return;
     shown = now;
-    if (!reduce.matches) screen.animate([{ opacity: 0, translate: '0 8px' }, { opacity: 1, translate: '0 0' }],
-      { duration: 420, easing: 'cubic-bezier(.22, .61, .36, 1)' });
+    if (!reduce.matches) screen.animate([{ opacity: 0, translate: '0 4px' }, { opacity: 1, translate: '0 0' }],
+      { duration: 320, easing: 'cubic-bezier(.25, .1, .25, 1)' });
   }
 
   new MutationObserver(() => { softPage(); all(); }).observe(document.body, { childList: true, subtree: true });
@@ -75,7 +71,11 @@
     const bar = e.target.closest?.(BARS);
     const lens = bar?.querySelector(':scope > .lens');
     drag = lens && e.isPrimary ? { bar, lens, id: e.pointerId, start: e.clientX, moved: false } : null;
+    // בנגיעה הסרגל גדל מעט והבועה נעשית צלולה, כמו ב-iOS
+    if (drag && !reduce.matches) bar.classList.add('pressed');
   });
+  const unpress = () => document.querySelectorAll('.pressed').forEach(b => b.classList.remove('pressed'));
+  ['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, () => setTimeout(unpress, 120)));
   document.addEventListener('pointermove', e => {
     if (!drag || e.pointerId !== drag.id) return;
     if (!drag.moved) {
