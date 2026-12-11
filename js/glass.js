@@ -1,14 +1,34 @@
-// תנועת Liquid Glass: בועה שגולשת (ואפשר לגרור) בסרגל התחתון ובבקרות המפולחות, וקפיציות בלחיצה
+// תנועת Liquid Glass: בועה נוזלית שגולשת (ואפשר לגרור) בסרגל התחתון ובבקרות, ומעבר רך בין עמודים
 (() => {
   const BARS = '.tabs, .seg';
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
   const last = new Map();   // איפה הבועה הייתה, כי כל רינדור בונה את הסרגל מחדש
+  const timers = new WeakMap();
 
   const keyOf = bar => (bar.classList.contains('tabs') ? 'tabs'
     : [...bar.querySelectorAll(':scope > button')].map(b => b.textContent).join('|'));
-  const place = (lens, { x, w }) => { lens.style.width = w + 'px'; lens.style.transform = `translateX(${x}px)`; };
-  // מתיחה קצרה בזמן המעבר, כמו טיפה
-  const stretch = lens => { if (!reduce.matches) lens.animate([{ scale: '1 1' }, { scale: '1.18 .86', offset: .35 }, { scale: '.96 1.05', offset: .7 }, { scale: '1 1' }], { duration: 480, easing: 'ease-out' }); };
+
+  // מקום הבועה קובע גם את זווית האור: כשהיא זזה, ההשתקפות מסתובבת ועוברת מצד לצד
+  function place(lens, { x, w }) {
+    const room = Math.max(1, lens.parentElement.clientWidth - w);
+    const at = Math.min(1, Math.max(0, x / room));
+    lens.style.width = w + 'px';
+    lens.style.transform = `translateX(${x}px)`;
+    lens.style.setProperty('--angle', Math.round(200 + at * 260) + 'deg');
+    lens.style.setProperty('--shine', Math.round(12 + at * 76) + '%');
+  }
+
+  // בזמן תנועה הבועה מתנפחת, נעשית צלולה ומתנדנדת כמו טיפה
+  function fly(lens) {
+    if (reduce.matches) return;
+    lens.classList.add('moving');
+    clearTimeout(timers.get(lens));
+    timers.set(lens, setTimeout(() => lens.classList.remove('moving'), 420));
+    lens.animate([
+      { scale: '1 1' }, { scale: '1.34 .9', offset: .22 }, { scale: '1.08 1.2', offset: .46 },
+      { scale: '.93 1.06', offset: .68 }, { scale: '1.03 .98', offset: .85 }, { scale: '1 1' }
+    ], { duration: 760, easing: 'cubic-bezier(.37, 0, .4, 1)', composite: 'add' });
+  }
 
   function enhance(bar) {
     if (bar.querySelector(':scope > .lens')) return;
@@ -23,17 +43,34 @@
     if (from.x !== to.x) {
       lens.getBoundingClientRect();   // מקבע את נקודת ההתחלה לפני התזוזה
       place(lens, to);
-      stretch(lens);
+      fly(lens);
     }
     last.set(key, to);
   }
   const all = () => document.querySelectorAll(BARS).forEach(enhance);
-  new MutationObserver(all).observe(document.body, { childList: true, subtree: true });
+
+  // מעבר רך בין עמודים. רק כשהעמוד מתחלף, לא בכל רינדור (סימון סט וכדומה)
+  const screen = document.getElementById('screen');
+  const where = () => ui.tab + '/' + ui.stack.map(p => p.name).join('/');
+  let shown = where();
+  function softPage() {
+    const now = where();
+    if (now === shown) return;
+    shown = now;
+    if (!reduce.matches) screen.animate([{ opacity: 0, translate: '0 8px' }, { opacity: 1, translate: '0 0' }],
+      { duration: 420, easing: 'cubic-bezier(.22, .61, .36, 1)' });
+  }
+
+  new MutationObserver(() => { softPage(); all(); }).observe(document.body, { childList: true, subtree: true });
   window.addEventListener('resize', () => { last.clear(); document.querySelectorAll('.lens').forEach(l => l.remove()); all(); });
   all();
 
-  // גרירה: הבועה עוקבת אחרי האצבע, ובשחרור נבחר מה שמתחתיה
+  // גרירה: הבועה עוקבת אחרי האצבע, מגדילה את מה שמתחתיה, ובשחרור הוא נבחר
   let drag = null;
+  const buttonAt = (bar, x) => [...bar.querySelectorAll(':scope > button')]
+    .find(b => { const r = b.getBoundingClientRect(); return x >= r.left && x <= r.right; });
+  const magnify = (bar, target) => bar.querySelectorAll(':scope > button').forEach(b => b.classList.toggle('under', b === target));
+
   document.addEventListener('pointerdown', e => {
     const bar = e.target.closest?.(BARS);
     const lens = bar?.querySelector(':scope > .lens');
@@ -50,30 +87,24 @@
     const box = drag.bar.getBoundingClientRect(), w = drag.lens.offsetWidth;
     const x = Math.min(box.width - w - 4, Math.max(2, e.clientX - box.left - w / 2));
     place(drag.lens, { x, w });
+    drag.x = x;
+    magnify(drag.bar, buttonAt(drag.bar, e.clientX));
   });
   const release = (e, cancelled) => {
     if (!drag || e.pointerId !== drag.id) return;
-    const { bar, lens, moved } = drag;
+    const { bar, lens, moved, x } = drag;
     drag = null;
     if (!moved) return;
     bar.classList.remove('dragging');
-    const buttons = [...bar.querySelectorAll(':scope > button')];
-    const target = !cancelled && buttons.find(b => { const r = b.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right; });
+    magnify(bar, null);
+    const target = !cancelled && buttonAt(bar, e.clientX);
     const pick = target || bar.querySelector(':scope > button.on');
     if (!pick) return;
-    last.set(keyOf(bar), { x: lens.offsetLeft + new DOMMatrix(getComputedStyle(lens).transform).m41, w: lens.offsetWidth });
+    last.set(keyOf(bar), { x, w: lens.offsetWidth });
     place(lens, { x: pick.offsetLeft, w: pick.offsetWidth });
+    fly(lens);
     if (target && !target.classList.contains('on')) target.click();
   };
   document.addEventListener('pointerup', e => release(e, false));
   document.addEventListener('pointercancel', e => release(e, true));
-
-  // קפיציות: הכפתור מתנדנד אחרי שמשחררים
-  document.addEventListener('pointerup', e => {
-    const el = e.target.closest?.('.btn, .iconbtn, .chip');
-    if (!el || el.disabled || reduce.matches) return;
-    requestAnimationFrame(() => el.isConnected && el.animate(
-      [{ scale: '1.08 .94' }, { scale: '.95 1.05' }, { scale: '1.02 .99' }, { scale: '1 1' }],
-      { duration: 420, easing: 'ease-out' }));
-  });
 })();

@@ -98,23 +98,6 @@ h3 { font-size: 21px; line-height: 28px; font-weight: 800; letter-spacing: -.2px
 .mini > .grow b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mini > .link { flex: none; }
 
-/* ---------- בועה גולשת ---------- */
-.tabs, .seg { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
-.tabs > button, .seg > button { position: relative; z-index: 1; }
-.lens { position: absolute; left: 0; top: 4px; bottom: 4px; border-radius: 999px; pointer-events: none;
-  background: rgba(135,135,145,.3); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), inset 0 -1px 0 rgba(255,255,255,.12);
-  transition: transform .48s cubic-bezier(.3, 1.35, .45, 1), width .3s, scale .2s; }
-.seg > .lens { background: var(--glass-tint); }
-.dragging > .lens { transition: scale .2s; scale: 1.1 1.18; background: rgba(160,160,175,.28);
-  box-shadow: inset 0 0 14px rgba(255,255,255,.35), 0 6px 18px rgba(0,0,0,.35); }
-.tabs > .tab.on, .seg > button.on { background: none; box-shadow: none; }
-.tab.on { background: none; }
-.seg button.on { background: none; }
-
-/* בלחיצה הכפתור מתנפח, כמו ב-iOS */
-.btn:active, .iconbtn:active, .chip:active { transform: scale(1.07); filter: brightness(1.4); }
-.btn.block:active, .btn.big:active { transform: scale(1.025); }
-.tab:active { transform: none; filter: none; }
 .card { box-shadow: inset 0 1px 0 rgba(255,255,255,.07); }
 
 /* ---------- מתג ---------- */
@@ -150,3 +133,40 @@ h3 { font-size: 21px; line-height: 28px; font-weight: 800; letter-spacing: -.2px
 :root[data-theme="light"] .setrow.done { background: #C9F2D6 !important; color: #0F4D26; }
 :root[data-theme="light"] .setrow.done.pr { background: #FCEBA6 !important; color: #5C4500; }
 :root[data-theme="light"] .setrow.done .cell, :root[data-theme="light"] .setrow.done .prev { color: inherit; }
+
+/* ---------- בועה נוזלית ---------- */
+@property --angle { syntax: '<angle>'; inherits: false; initial-value: 200deg; }
+@property --shine { syntax: '<percentage>'; inherits: false; initial-value: 20%; }
+:root { --spring: cubic-bezier(.34, 1.4, .5, 1); }
+@supports (transition-timing-function: linear(0, 1)) {
+  :root { --spring: linear(0, .12 5%, .38 11%, .72 19%, .98 27%, 1.11 35%, 1.13 40%, 1.09 48%, 1.01 58%, .975 68%, .99 80%, 1.004 90%, 1); }
+}
+.tabs, .seg { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.tabs > button, .seg > button { position: relative; z-index: 1; transition: scale .45s var(--spring), color .3s; }
+.tabs > button.under, .seg > button.under { scale: 1.18; }
+.tabs > .tab.on, .tabs > .tab:active, .seg > button.on { background: none; box-shadow: none; transform: none; filter: none; }
+
+.lens { position: absolute; left: 0; top: 4px; bottom: 4px; border-radius: 999px; pointer-events: none;
+  background: radial-gradient(120% 90% at var(--shine) 0%, rgba(255,255,255,.22), transparent 55%), rgba(135,135,145,.28);
+  transition: transform .75s var(--spring), width .5s var(--spring), --angle .75s ease-out, --shine .75s ease-out, scale .45s var(--spring), background-color .35s, box-shadow .35s; }
+.seg > .lens { background: radial-gradient(120% 90% at var(--shine) 0%, rgba(255,255,255,.4), transparent 55%), var(--glass-tint); }
+/* שפת הזכוכית: אור שמסתובב עם מקום הבועה */
+.lens::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px;
+  background: conic-gradient(from var(--angle), rgba(255,255,255,.95), rgba(255,255,255,.08) 22%, rgba(255,255,255,0) 38%,
+    rgba(255,255,255,.75) 52%, rgba(255,255,255,.08) 70%, rgba(255,255,255,0) 86%, rgba(255,255,255,.95));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude; opacity: .6; transition: opacity .3s, padding .3s; }
+/* בתנועה: טיפת זכוכית צלולה מעל הכיתוב, עם שבירת צבע דקה בשוליים */
+.lens.moving, .dragging > .lens { z-index: 2; scale: 1.06 1.14;
+  background: radial-gradient(70% 55% at var(--shine) 8%, rgba(255,255,255,.4), transparent 70%),
+    radial-gradient(60% 45% at calc(100% - var(--shine)) 100%, rgba(255,255,255,.2), transparent 70%), rgba(255,255,255,.06);
+  box-shadow: inset 0 0 16px rgba(255,255,255,.28), inset 5px 0 9px rgba(90,200,255,.28), inset -5px 0 9px rgba(255,110,190,.24), 0 10px 26px rgba(0,0,0,.45); }
+.lens.moving::before, .dragging > .lens::before { opacity: 1; padding: 2px; }
+.dragging > .lens { scale: 1.16 1.3; transition: --angle .1s, --shine .1s, scale .45s var(--spring), background-color .3s, box-shadow .3s; }
+
+/* ---------- לחיצות רכות ---------- */
+.btn, .iconbtn, .chip { transition: transform .35s cubic-bezier(.22, .61, .36, 1), filter .35s ease; }
+.btn:active, .iconbtn:active, .chip:active, .btn.block:active, .btn.big:active { transform: scale(.97); filter: brightness(1.18); transition-duration: .12s; }
+.switch i { transition: inset-inline-start .45s cubic-bezier(.3, 1.2, .45, 1), scale .3s ease, background .3s; }
+.switch:active i { scale: 1.18 1.22; }
+.slider:active::-webkit-slider-thumb { scale: 1.18 1.22; }
