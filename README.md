@@ -19,8 +19,8 @@ powershell -ExecutionPolicy Bypass -File serve.ps1
 
 ## כתובות
 
-- **האפליקציה (לטלפון):** https://voltx-lotan.github.io/voltx/
-- **מסך חדר הכושר (למחשב):** https://voltx-lotan.github.io/voltx/display.html
+- **האפליקציה (לטלפון):** https://voltx-lotan.github.io/pump/
+- **מסך חדר הכושר (למחשב):** https://voltx-lotan.github.io/pump/display.html
 
 כל שינוי שעולה לענף `main` ב-GitHub מתעדכן באתר תוך כדקה.
 
