@@ -6,10 +6,14 @@
   --text: #FFFFFF; --muted: #98989F; --accent: #0A84FF; --accent-text: #FFFFFF;
   --r-btn: 12px; --r-card: 22px; --gutter: 16px;
   /* זכוכית צלולה כמו ב-iOS: כמעט שקופה, טשטוש קל ומסגרת אור דקה */
-  --glass: rgba(44,44,48,.32);
-  --glass-edge: rgba(255,255,255,.16);
+  --glass: rgba(14,14,16,.42);
+  --glass-edge: rgba(255,255,255,.14);
+  --glass-hi: rgba(255,255,255,.24);
+  --glass-lo: rgba(255,255,255,.10);
   --glass-shine: inset 0 1px 0 rgba(255,255,255,.22), inset 0 -.5px 0 rgba(255,255,255,.08), 0 8px 24px rgba(0,0,0,.35);
-  --glass-blur: blur(5px) saturate(170%);
+  --glass-blur: blur(7px) saturate(160%);
+  --glass-rim-blur: blur(14px) saturate(190%) brightness(1.08);
+  --rim: 8px;
   --glass-tint: #0A84FF;
   /* קפיץ רך: כמעט בלי קפיצה, כמו ברירת המחדל של אפל */
   --ease: cubic-bezier(.25, .1, .25, 1);
@@ -21,8 +25,10 @@
 :root[data-theme="light"] {
   --bg: #F2F2F7; --card: #FFFFFF; --field: #E5E5EA; --line: #D1D1D6;
   --text: #000000; --muted: #6C6C70; --accent: #007AFF; --accent-text: #FFFFFF;
-  --glass: rgba(255,255,255,.45);
+  --glass: rgba(255,255,255,.5);
   --glass-edge: rgba(0,0,0,.08);
+  --glass-hi: rgba(255,255,255,.9);
+  --glass-lo: rgba(255,255,255,.4);
   --glass-shine: inset 0 1px 0 rgba(255,255,255,.9), 0 6px 20px rgba(0,0,0,.1);
   --glass-tint: #007AFF;
 }
@@ -55,10 +61,32 @@ small { font-size: 13px; line-height: 18px; }
 .btn.block:active, .btn.big:active { transform: scale(.985); }
 
 /* ---------- זכוכית: רק על מה שצף ---------- */
+/* כמו הסרגל של יוטיוב ב-iOS: גוון כהה ושקוף, טשטוש בינוני שעדיין מראה צבעים וצורות,
+   ושפה שמורחת את הרקע חזק יותר (כמו אור שנשבר בקצה של זכוכית) עם קו אור דק.
+   שתי שכבות מאחורי התוכן: ::before הבסיס, ::after טבעת השפה. לאלמנט עצמו אין backdrop-filter,
+   כדי שלא יחסום את מה שהשכבות רואות מאחוריו. */
 .tabs, .mini, .restbar, #toast, .top .iconbtn, .wtop .iconbtn, .wtop .btn:not(.primary) {
-  background: var(--glass); border: .5px solid var(--glass-edge); box-shadow: var(--glass-shine);
-  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  background: transparent; border: 0; box-shadow: 0 8px 24px rgba(0,0,0,.35);
+  position: relative; isolation: isolate;
 }
+#toast { position: fixed; }
+:is(.tabs, .mini, .restbar, #toast, .top .iconbtn, .wtop .iconbtn, .wtop .btn:not(.primary))::before,
+:is(.tabs, .mini, .restbar, #toast, .top .iconbtn, .wtop .iconbtn, .wtop .btn:not(.primary))::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+}
+:is(.tabs, .mini, .restbar, #toast, .top .iconbtn, .wtop .iconbtn, .wtop .btn:not(.primary))::before {
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: inset 0 0 0 .5px var(--glass-edge), inset 0 1px 0 var(--glass-hi), inset 0 -1px 0 var(--glass-lo),
+    inset 0 0 14px rgba(255,255,255,.04);
+}
+:is(.tabs, .mini, .restbar, #toast, .top .iconbtn, .wtop .iconbtn, .wtop .btn:not(.primary))::after {
+  padding: var(--rim);
+  -webkit-backdrop-filter: var(--glass-rim-blur); backdrop-filter: var(--glass-rim-blur);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.top .iconbtn::after, .wtop .iconbtn::after { --rim: 5px; }
 .top .iconbtn, .wtop .iconbtn { width: 44px; height: 44px; }
 
 /* סרגל תחתון: קפסולה צפה. בלחיצה כל הסרגל גדל מעט, כמו ב-iOS */
@@ -88,7 +116,8 @@ body:not(.display):has(.wtop)::before { display: none; }
 .tabs[hidden] { display: none; }
 .mini { margin: 0 var(--gutter) 8px; width: calc(100% - 2 * var(--gutter)); border-radius: 999px; padding: 8px 20px; }
 .restbar { border-radius: 999px; padding: 6px 8px 6px 14px; margin: 0 var(--gutter) 8px; }
-#toast { color: var(--text); border-radius: 999px; background-color: rgba(44,44,48,.7); }
+#toast { color: var(--text); border-radius: 999px; }
+#toast::before { background-color: rgba(30,30,34,.6); }
 
 /* חלונות: זכוכית כהה וסמיכה יותר, כדי שהטקסט ייקרא */
 .backdrop { background: rgba(0,0,0,.4); }
