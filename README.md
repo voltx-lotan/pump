@@ -45,7 +45,9 @@ powershell -ExecutionPolicy Bypass -File serve.ps1
 |---|---|
 | `js/exercises.js` | ספריית התרגילים |
 | `js/core.js` | שמירה, שיאים וסטטיסטיקות |
-| `js/figures.js (איורי התרגילים), css/glass.css (המראה), js/app.js` | מסכים ופעולות |
+| `js/figures.js` | איורי התרגילים |
+| `css/glass.css` | המראה (רקע שחור, כפתורי זכוכית) |
+| `js/app.js` | מסכים ופעולות |
 | `js/screen.js` | חיבור הטלפון למסך חדר הכושר |
 | `display.html`, `js/display.js`, `css/display.css` | מסך חדר הכושר |
 | `css/style.css` | עיצוב וצבעים |
