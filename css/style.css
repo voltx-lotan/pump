@@ -41,7 +41,7 @@ small { font-size: 12px; line-height: 16px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 .top { display: flex; align-items: center; gap: 8px; min-height: 60px; }
-.top h1 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top h1 { flex: 1; min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .iconbtn { width: var(--tap); height: var(--tap); display: grid; place-items: center; border-radius: var(--r-btn); flex: none; }
 .iconbtn:active { background: var(--field); }
 .flip { transform: scaleX(-1); }
@@ -66,9 +66,9 @@ small { font-size: 12px; line-height: 16px; }
 
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); padding: 16px; margin-top: 12px; }
 .tappable { cursor: pointer; }
-.stats { display: flex; gap: 8px; margin: 12px 0; }
+.stats { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .stats.card { margin-top: 4px; }
-.stat { flex: 1; display: flex; flex-direction: column; }
+.stat { flex: 1 1 auto; display: flex; flex-direction: column; white-space: nowrap; }
 .stat b { font-size: 16px; font-variant-numeric: tabular-nums; }
 
 .exlist { list-style: none; border-top: 1px solid var(--line); padding-top: 8px; }

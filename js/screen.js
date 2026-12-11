@@ -111,7 +111,7 @@ function screenSnapshot() {
         ss: it.ss ? letters[it.ss] : '', note: it.note || '', rest: it.rest,
         sets: it.sets.map((s, j) => ({
           type: s.type, done: !!s.done,
-          w: s.w || s.target?.w || prev[j]?.w || '', r: s.r || s.target?.r || prev[j]?.r || '', t: s.t || s.target?.t || prev[j]?.t || '',
+          w: s.w || prev[j]?.w || s.target?.w || '', r: s.r || prev[j]?.r || s.target?.r || '', t: s.t || prev[j]?.t || s.target?.t || '',
           prev: short(prev[j], ex.type)
         }))
       };

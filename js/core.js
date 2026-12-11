@@ -3,7 +3,7 @@ const STORE_KEY = 'voltx.v1';
 
 const emptyDb = () => ({
   version: 1,
-  settings: { theme: 'dark', look: 2, rest: 90, sound: true, vibrate: true },
+  settings: { theme: 'dark', look: 2, rest: 90, sound: true, vibrate: true, awake: true },
   custom: [],
   folders: [],        // תיקיות לתבניות: { id, name, closed }
   routines: [],
@@ -60,7 +60,9 @@ function save() {
 }
 
 // ---------- כלים ----------
-const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+// "ק"ג" מבודד, כדי שלא יהפוך את הסדר בתוך שורה משמאל לימין
+const KG = '⁨ק"ג⁩';
+const uid =() => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const clone = o => JSON.parse(JSON.stringify(o));
 
 // סופרסט = תרגילים צמודים עם אותו מזהה ss. אחרי כל שינוי בסדר או ברשימה

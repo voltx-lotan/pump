@@ -33,7 +33,7 @@ function fmtDuration(ms) {
 function setLabel(s, type) {
   if (type === 'time') return fmtClock(num(s.t));
   if (type === 'bw') return `× ${num(s.r)}`;
-  return `${fmtNum(num(s.w))} kg × ${num(s.r)}`;
+  return `${fmtNum(num(s.w))} ${KG} × ${num(s.r)}`;
 }
 
 const ICONS = {
@@ -63,7 +63,11 @@ const avatar = ex => `<span class="avatar">${exerciseFigure(ex) || esc(ex.name.t
 // ---------- ניווט ----------
 const page = () => ui.stack[ui.stack.length - 1] || null;
 
+// יש שינויים בתבנית או באימון שבעריכה שעוד לא נשמרו?
+const draftDirty = () => !!ui.draft && JSON.stringify(ui.draft) !== ui.draftSaved;
+
 function push(name, params = {}) {
+  if (name === 'routine' || name === 'edit') ui.draftSaved = JSON.stringify(ui.draft);
   ui.stack.push({ name, ...params });
   history.pushState({ depth: ui.stack.length }, '');
   render(true);
@@ -78,8 +82,14 @@ window.addEventListener('popstate', () => {
     history.pushState({ depth: ui.stack.length }, '');
     return;
   }
-  const left = ui.stack.pop();
-  if (left && (left.name === 'routine' || left.name === 'edit')) ui.draft = null;
+  const editing = ['routine', 'edit'].includes(page()?.name);
+  if (editing && draftDirty()) {
+    history.pushState({ depth: ui.stack.length }, '');
+    confirmSheet('לצאת בלי לשמור?', 'השינויים שעשית יימחקו.', 'צא בלי לשמור', () => { ui.draft = null; back(); });
+    return;
+  }
+  ui.stack.pop();
+  if (editing) ui.draft = null;
   render(true);
 });
 // מחליף את המסך העליון (למשל: סיום אימון -> סיכום)
@@ -109,7 +119,7 @@ function renderDock() {
     html += `<div class="restbar" role="timer" aria-label="טיימר מנוחה">
       <button class="open" data-act="rest-open" aria-label="פתח את טיימר המנוחה">${ring(13)}
         <span>${rest.paused ? 'מושהה' : 'מנוחה'}</span><strong id="restClock" class="ltr"></strong></button>
-      <button class="btn small" data-act="rest-add" data-sec="30"><span class="ltr">+30s</span></button>
+      <button class="btn small" data-act="rest-add" data-sec="30"><span class="ltr">+30</span> שנ'</button>
       <button class="btn small ghost" data-act="rest-skip">דלג</button>
     </div>`;
   }
@@ -488,14 +498,21 @@ function saveDraft() {
   d.name = d.name.trim();
   const isRoutine = editorMode() === 'routine';
   if (!isRoutine) {
-    d.items = d.items.map(i => ({ ...i, sets: i.sets.filter(s => s.done) })).filter(i => i.sets.length);
-    if (!d.items.length) return toast('סמן לפחות סט אחד');
+    const unchecked = d.items.reduce((n, i) => n + i.sets.filter(s => !s.done).length, 0);
+    const kept = d.items.map(i => ({ ...i, sets: i.sets.filter(s => s.done) })).filter(i => i.sets.length);
+    if (!kept.length) return toast('סמן לפחות סט אחד');
+    if (unchecked) {
+      const text = `${unchecked === 1 ? 'סט אחד לא סומן ב-✓ ויימחק' : `${unchecked} סטים לא סומנו ב-✓ ויימחקו`}. כדי לשמור, בטל וסמן ב-✓.`;
+      return confirmSheet('לשמור בלי הסטים הלא מסומנים?', text, 'שמור בלעדיהם', () => { d.items = kept; saveDraft(); });
+    }
+    d.items = kept;
   }
   normalizeSupersets(d.items);
   const list = isRoutine ? db.routines : db.workouts;
   const at = list.findIndex(x => x.id === d.id);
   if (at >= 0) list[at] = d; else list.push(d);
   save();
+  ui.draft = null;
   toast('נשמר');
   back();
 }
@@ -548,7 +565,7 @@ function summaryView(p) {
       <h2>${esc(w.name)}</h2>
       <div class="stats">${stat('משך', fmtDuration(w.end - w.start))}${stat('נפח', fmtKg(workoutVolume(w)))}${stat('סטים', workoutSets(w))}</div>
     </div>
-    ${records.length ? `<div class="card"><h2>🏆 שיאים חדשים</h2>${records.map(r => `<div class="line"><bdi class="grow">${esc(getExercise(r.ex).name)}</bdi><span class="muted">${r.label}: <span class="ltr">${r.key === 'time' ? fmtClock(r.value) : r.key === 'reps' ? fmtNum(r.value) : fmtNum(r.value) + ' kg'}</span></span></div>`).join('')}</div>` : ''}
+    ${records.length ? `<div class="card"><h2>🏆 שיאים חדשים</h2>${records.map(r => `<div class="line"><bdi class="grow">${esc(getExercise(r.ex).name)}</bdi><span class="muted">${r.label}: <span class="ltr">${r.key === 'time' ? fmtClock(r.value) : r.key === 'reps' ? fmtNum(r.value) : fmtNum(r.value) + ' ' + KG}</span></span></div>`).join('')}</div>` : ''}
     ${routine ? '' : `<button class="btn block" data-act="save-as-routine" data-id="${esc(w.id)}">שמור כתבנית</button>`}
     <button class="btn primary block" data-act="back">סגור</button>
   </div>`;
@@ -632,7 +649,7 @@ function exerciseView(p) {
   // נפח אימון הוא הסכום, שאר המדדים הם המקסימום
   const records = metrics.map(([k, label]) => {
     const v = k === 'volume' ? Math.max(0, ...hist.map(h => bestsOf(h.sets, ex.type).volume)) : all[k];
-    return `<div class="line"><span class="grow">${label}</span><b class="ltr">${k === 'time' ? fmtClock(v) : k === 'reps' ? fmtNum(v) : fmtNum(v) + ' kg'}</b></div>`;
+    return `<div class="line"><span class="grow">${label}</span><b class="ltr">${k === 'time' ? fmtClock(v) : k === 'reps' ? fmtNum(v) : fmtNum(v) + ' ' + KG}</b></div>`;
   }).join('');
 
   const custom = db.custom.some(c => c.id === ex.id);
@@ -765,7 +782,7 @@ function progressView() {
     const firstV = points[0].value, lastV = points[points.length - 1].value;
     html += `<div class="row" style="margin-top:12px"><div class="grow"><small>1RM משוער</small>
         <h1 class="num">${fmtKg(lastV)}</h1></div>
-        ${points.length > 1 ? `<small class="${lastV >= firstV ? 'up' : 'down'}"><span class="ltr">${lastV >= firstV ? '+' : ''}${fmtNum(lastV - firstV)} kg</span> בתקופה</small>` : ''}</div>
+        ${points.length > 1 ? `<small class="${lastV >= firstV ? 'up' : 'down'}"><span class="ltr">${lastV >= firstV ? '+' : ''}${fmtNum(lastV - firstV)} ${KG}</span> בתקופה</small>` : ''}</div>
       ${lineChart(points.slice(-30), v => fmtKg(v))}
       <small>הערכה לפי הסט הטוב ביותר בכל אימון.</small></div>`;
   } else {
@@ -827,7 +844,8 @@ function settingsView() {
     <div class="card"><h2>מראה</h2>${seg('theme', [['system', 'לפי המכשיר'], ['dark', 'כהה'], ['light', 'בהיר']])}</div>
     <div class="card"><div class="setting"><h2 class="grow">זמן מנוחה ברירת מחדל</h2><b id="restValue" class="ltr">${restText(s.rest)}</b></div>
       <input class="slider" type="range" min="0" max="${REST_OPTIONS.length - 1}" step="1" value="${restIndex()}" style="--p:${restIndex() / (REST_OPTIONS.length - 1) * 100}%" data-rest-slider aria-label="זמן מנוחה ברירת מחדל"></div>
-    <div class="card">${toggle('sound', 'צליל בסוף מנוחה')}
+    <div class="card">${toggle('awake', 'מסך דולק בזמן אימון')}
+      ${toggle('sound', 'צליל בסוף מנוחה')}
       ${toggle('vibrate', 'רטט בסוף מנוחה')}<small>רטט לא נתמך באייפון.</small></div>
     <div class="card"><h2>גיבוי</h2>
       <p class="muted">הנתונים נשמרים רק במכשיר הזה. כדאי לייצא גיבוי מדי פעם. בעזרתו אפשר גם להעביר את הנתונים לטלפון אחר.</p>
@@ -1080,7 +1098,7 @@ function openRestSheet() {
   let nextHtml = '';
   if (next) {
     const item = db.active.items[next.i], set = item.sets[next.j], ex = getExercise(item.ex);
-    const hint = ['w', 'r', 't'].reduce((o, c) => ({ ...o, [c]: set[c] || set.target?.[c] || previousSets(item.ex)[next.j]?.[c] || '' }), {});
+    const hint = ['w', 'r', 't'].reduce((o, c) => ({ ...o, [c]: set[c] || previousSets(item.ex)[next.j]?.[c] || set.target?.[c] || '' }), {});
     const values = num(hint.r) || num(hint.t) ? setLabel(hint, ex.type) : '';
     nextHtml = `<div class="nextup">${avatar(ex)}<div><small>הבא בתור</small><b><bdi>${esc(ex.name)}</bdi></b>
       <small>סט ${next.j + 1} מתוך ${item.sets.length}${values ? ` ·<span class="ltr">${esc(values)}</span>` : ''}</small></div></div>`;
@@ -1091,9 +1109,9 @@ function openRestSheet() {
       <h2>מנוחה</h2>
       <div class="ringbig">${ring(100)}<div><strong id="restBig" class="ltr"></strong><small>${rest.paused ? 'מושהה' : 'במנוחה...'}</small></div></div>
       <div class="grid3">
-        <button class="btn" data-act="rest-add" data-sec="15"><span class="ltr">+15s</span></button>
-        <button class="btn" data-act="rest-add" data-sec="30"><span class="ltr">+30s</span></button>
-        <button class="btn" data-act="rest-add" data-sec="60"><span class="ltr">+60s</span></button>
+        <button class="btn" data-act="rest-add" data-sec="15"><span class="ltr">+15</span> שנ'</button>
+        <button class="btn" data-act="rest-add" data-sec="30"><span class="ltr">+30</span> שנ'</button>
+        <button class="btn" data-act="rest-add" data-sec="60"><span class="ltr">+60</span> שנ'</button>
       </div>
       <button class="btn block ${rest.paused ? 'primary' : ''}" data-act="rest-pause">${rest.paused ? 'המשך' : 'השהה'}</button>
       ${nextHtml}
@@ -1119,8 +1137,24 @@ function restDone() {
   }
 }
 
+// מסך דולק בזמן אימון, כדי שצליל המנוחה והחיבור למסך חדר הכושר לא ייעצרו בנעילה אוטומטית.
+// הדפדפן משחרר את הנעילה כשיוצאים מהאפליקציה, ולכן בודקים שוב בכל פעימה.
+let wakeLock = null, wakeAsking = false;
+async function syncWakeLock() {
+  const want = !!db.active && db.settings.awake && !document.hidden;
+  if (want && (!wakeLock || wakeLock.released) && !wakeAsking && navigator.wakeLock) {
+    wakeAsking = true;
+    try { wakeLock = await navigator.wakeLock.request('screen'); } catch (_) {}
+    wakeAsking = false;
+  } else if (!want && wakeLock) {
+    wakeLock.release().catch(() => {});
+    wakeLock = null;
+  }
+}
+
 // מבוסס על שעון אמיתי, כך שהטיימר נשאר מדויק גם כשהמסך היה כבוי
 function tick() {
+  syncWakeLock();
   if (db.active) {
     const elapsed = fmtClock((Date.now() - db.active.start) / 1000);
     if ($('#clock')) $('#clock').textContent = elapsed;

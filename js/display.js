@@ -104,7 +104,7 @@ function setText(s, type) {
   if (type === 'time') return s.t ? fmtClock(num(s.t)) : '';
   if (type === 'bw') return s.r ? `× ${num(s.r)}` : '';
   if (!s.w && !s.r) return '';
-  return `${s.w ? fmtNum(num(s.w)) + ' kg' : '—'} × ${s.r ? num(s.r) : '—'}`;
+  return `${s.w ? fmtNum(num(s.w)) + ' ⁨ק"ג⁩' : '—'} × ${s.r ? num(s.r) : '—'}`;
 }
 
 function ring(left, total) {

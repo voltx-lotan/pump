@@ -62,10 +62,24 @@ small { font-size: 13px; line-height: 18px; }
 .top .iconbtn, .wtop .iconbtn { width: 44px; height: 44px; }
 
 /* סרגל תחתון: קפסולה צפה. בלחיצה כל הסרגל גדל מעט, כמו ב-iOS */
-.tabs { margin: 0 var(--gutter) calc(8px + env(safe-area-inset-bottom)); padding: 4px; border-radius: 999px; transition: transform .45s var(--spring); }
+/* יושב נמוך כמו סרגל של אייפון: נכנס מעט לתוך השוליים הבטוחים שמעל פס הבית */
+:root { --dock-gap: max(8px, calc(env(safe-area-inset-bottom) - 14px)); }
+.tabs { margin: 0 var(--gutter) var(--dock-gap); padding: 5px; border-radius: 999px; transition: transform .45s var(--spring); }
 .tabs.pressed { transform: scale(1.035); }
-.tab { border-radius: 999px; min-height: 54px; color: var(--text); font-weight: 600; font-size: 11px; }
+.tab { border-radius: 999px; min-height: 58px; color: var(--text); font-weight: 600; font-size: 11px; }
 .tab.on { color: var(--accent); }
+/* במסכים בלי סרגל, מה שצף למטה שומר על אותו מרווח */
+#dock:has(.tabs[hidden]) .docktop > :last-child { margin-bottom: var(--dock-gap); }
+/* תוכן שנגלל אל מתחת לשעון מיטשטש ונמוג בהדרגה, וככל שהוא גבוה יותר הוא מטושטש יותר */
+body:not(.display)::before {
+  content: ''; position: fixed; top: 0; inset-inline: 0; z-index: 4; pointer-events: none;
+  height: calc(env(safe-area-inset-top) + 16px);
+  background: linear-gradient(var(--bg) 15%, color-mix(in srgb, var(--bg) 65%, transparent) 60%, transparent);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent);
+}
+/* במסך אימון פעיל הכותרת הדביקה עושה את זה בעצמה */
+body:not(.display):has(.wtop)::before { display: none; }
 .tabs[hidden] { display: none; }
 .mini { margin: 0 var(--gutter) 8px; width: calc(100% - 2 * var(--gutter)); border-radius: 999px; padding: 8px 20px; }
 .restbar { border-radius: 999px; padding: 6px 8px 6px 14px; margin: 0 var(--gutter) 8px; }
@@ -79,7 +93,7 @@ small { font-size: 13px; line-height: 18px; }
 .sheet .btn, .sheet .chip, .sheet .seg { background: var(--field); }
 .sheet .btn.primary, .sheet .chip.on { background: var(--accent); }
 /* ---------- תוכן על שחור ---------- */
-.wtop { background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); gap: 8px; min-height: 68px; }
+.wtop { background: linear-gradient(var(--bg) env(safe-area-inset-top), color-mix(in srgb, var(--bg) 72%, transparent));-webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); gap: 8px; min-height: 68px; }
 .card, .list { border-color: transparent; background: var(--card); }
 .search, .cell { border-radius: var(--r-btn); }
 .search { border-color: transparent; border-radius: 999px; padding-inline: 18px; }
