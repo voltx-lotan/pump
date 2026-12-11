@@ -3,7 +3,7 @@ const STORE_KEY = 'voltx.v1';
 
 const emptyDb = () => ({
   version: 1,
-  settings: { theme: 'system', rest: 90, sound: true, vibrate: true },
+  settings: { theme: 'dark', look: 2, rest: 90, sound: true, vibrate: true },
   custom: [],
   folders: [],        // תיקיות לתבניות: { id, name, closed }
   routines: [],
@@ -34,7 +34,7 @@ function normalizeDb(data) {
   const validItems = w => w && Array.isArray(w.items) && w.items.every(i => i && Array.isArray(i.sets));
   return {
     version: 1,
-    settings: { ...base.settings, ...(data.settings || {}) },
+    settings: { ...base.settings, ...(data.settings || {}), ...((data.settings || {}).look ? {} : { theme: 'dark' }) },
     custom: list(data.custom),
     folders: list(data.folders).filter(f => f && f.id && typeof f.name === 'string'),
     routines: list(data.routines).filter(validItems),

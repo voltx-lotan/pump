@@ -113,6 +113,13 @@ function ring(left, total) {
     <circle class="fill" cx="128" cy="128" r="${r}" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - f)}"/></svg>`;
 }
 
+// הדגמה לתרגיל הנוכחי. תרגיל מותאם אישית: אין איור
+function nowFigure(item) {
+  const known = BUILTIN_EXERCISES.find(e => e.id === item.ex);
+  const svg = known && exerciseFigure(known, { animate: true });
+  return svg ? `<div class="demo">${svg}</div>` : '';
+}
+
 function athleteHtml(a) {
   const s = a.state, now = Date.now() + a.skew;
   const stale = Date.now() - a.seen > 30000;
@@ -136,6 +143,7 @@ function athleteHtml(a) {
     : item
       ? `<div class="now ${go ? 'go' : ''}">
           <small>${go ? 'לסט הבא!' : 'עכשיו'}${item.ss ? ` · סופרסט ${esc(item.ss)}` : ''}</small>
+          ${nowFigure(item)}
           <h2>${esc(item.name)}</h2>
           <div class="setinfo">סט ${n.j + 1} מתוך ${item.sets.length}${typeLabel[set.type] ? ` · ${typeLabel[set.type]}` : ''}</div>
           <div class="target ltr">${esc(setText(set, item.type)) || '—'}</div>

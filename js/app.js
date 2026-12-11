@@ -56,7 +56,7 @@ const ICONS = {
   folder: '<path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>'
 };
 const icon = n => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
-const avatar = ex => `<span class="avatar">${esc(ex.name.trim().charAt(0).toUpperCase())}</span>`;
+const avatar = ex => `<span class="avatar">${exerciseFigure(ex) || esc(ex.name.trim().charAt(0).toUpperCase())}</span>`;
 
 // ---------- ניווט ----------
 const page = () => ui.stack[ui.stack.length - 1] || null;
@@ -605,6 +605,7 @@ function exerciseView(p) {
   const custom = db.custom.some(c => c.id === ex.id);
   return header(ex.name, custom ? `<button class="btn danger" data-act="delete-exercise" data-id="${esc(ex.id)}">מחק</button>` : '') + `
     <p class="muted">${MUSCLES[ex.muscle] || ''} · ${EQUIPMENT[ex.equipment] || ''}</p>
+    ${exerciseFigure(ex) ? `<div class="demo">${exerciseFigure(ex, { animate: true, label: 'הדגמת התנועה' })}</div>` : ''}
     ${hist.length ? `
       <div class="card">
         <div class="chips">${metrics.map(([k, l]) => `<button class="chip ${k === metric ? 'on' : ''}" data-act="ex-metric" data-m="${k}">${l}</button>`).join('')}</div>
@@ -830,7 +831,7 @@ lightQuery.addEventListener?.('change', () => applyTheme());
 function applyTheme() {
   const t = db.settings.theme === 'system' ? (lightQuery.matches ? 'light' : 'dark') : db.settings.theme;
   document.documentElement.dataset.theme = t;
-  $('meta[name="theme-color"]').content = t === 'light' ? '#FFFFFF' : '#0F172A';
+  $('meta[name="theme-color"]').content = t === 'light' ? '#F2F2F7' : '#000000';
 }
 
 // ---------- חלונות ----------
@@ -1231,6 +1232,7 @@ const actions = {
     const ex = getExercise(el.dataset.id);
     const hist = exerciseHistory(ex.id).slice(0, 5);
     openSheet({ tall: true, html: `<h2><bdi>${esc(ex.name)}</bdi></h2><div class="scroll">
+      ${exerciseFigure(ex) ? `<div class="demo">${exerciseFigure(ex, { animate: true, label: 'הדגמת התנועה' })}</div>` : ''}
       ${hist.map(h => `<div class="card"><small>${fmtDate(h.workout.start)}</small>${setsTable({ ex: ex.id, sets: h.sets })}</div>`).join('') || empty('אין היסטוריה', 'זו הפעם הראשונה בתרגיל הזה.')}
       </div><button class="btn block" data-act="close-sheet">סגור</button>` });
   },

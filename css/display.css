@@ -85,3 +85,8 @@ body.display { height: 100dvh; display: flex; flex-direction: column; overflow: 
 .dqr { width: 64px; height: 64px; background: #fff; border-radius: 6px; padding: 3px; flex: none; }
 .dqr:empty { display: none; }
 .pair .bigcode, .pair h2 { line-height: 1.15; } .pair p { margin-top: 6px; }
+
+/* הדגמת התרגיל בכרטיס "עכשיו" */
+.now .demo { float: left; width: clamp(110px, 32cqi, 240px); max-width: none; margin: 0 0 8px; margin-right: 14px; padding: 6px; }
+.now::after { content: ''; display: block; clear: both; }
+.dbar { background: var(--bg); }

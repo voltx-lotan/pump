@@ -107,7 +107,7 @@ function screenSnapshot() {
     items: a.items.map(it => {
       const ex = getExercise(it.ex), prev = previousSets(it.ex);
       return {
-        name: ex.name, muscle: MUSCLES[ex.muscle] || '', equip: EQUIPMENT[ex.equipment] || '', type: ex.type,
+        ex: ex.id, name: ex.name, muscle: MUSCLES[ex.muscle] || '', equip: EQUIPMENT[ex.equipment] || '', type: ex.type,
         ss: it.ss ? letters[it.ss] : '', note: it.note || '', rest: it.rest,
         sets: it.sets.map((s, j) => ({
           type: s.type, done: !!s.done,

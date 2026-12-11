@@ -1,0 +1,99 @@
+/* מראה: רקע שחור, כיתוב בולט, וכפתורים בסגנון Liquid Glass. נטען אחרי style.css */
+:root {
+  --bg: #000000; --card: #111113; --field: #1C1C1E; --line: #2C2C2E;
+  --text: #FFFFFF; --muted: #98989F; --accent: #3D8BFF; --accent-text: #FFFFFF;
+  --r-btn: 14px; --r-card: 20px;
+  --glass: linear-gradient(180deg, rgba(255,255,255,.17), rgba(255,255,255,.07) 55%, rgba(255,255,255,.11));
+  --glass-edge: rgba(255,255,255,.14);
+  --glass-shine: inset 0 1px 0 rgba(255,255,255,.34), inset 0 -1px 0 rgba(255,255,255,.12), inset 0 0 12px rgba(255,255,255,.05), 0 6px 20px rgba(0,0,0,.45);
+  --glass-blur: blur(18px) saturate(180%);
+  --glass-tint: linear-gradient(180deg, rgba(108,170,255,.96), rgba(40,122,255,.82) 55%, rgba(66,142,255,.92));
+}
+:root[data-theme="light"] {
+  --bg: #F2F2F7; --card: #FFFFFF; --field: #E9E9EF; --line: #D8D8DE;
+  --text: #000000; --muted: #66666C; --accent: #0A6CF5; --accent-text: #FFFFFF;
+  --glass: linear-gradient(180deg, rgba(255,255,255,.95), rgba(255,255,255,.62) 55%, rgba(255,255,255,.82));
+  --glass-edge: rgba(0,0,0,.08);
+  --glass-shine: inset 0 1px 0 #fff, 0 4px 16px rgba(0,0,0,.12);
+}
+
+body { font-size: 16px; }
+h1 { font-size: 30px; line-height: 36px; font-weight: 800; letter-spacing: -.4px; }
+h2 { font-size: 18px; line-height: 24px; font-weight: 700; }
+h3 { font-size: 21px; line-height: 28px; font-weight: 800; letter-spacing: -.2px; }
+
+/* ---------- זכוכית ---------- */
+.btn, .iconbtn, .chip, .seg, .tabs, .mini, .restbar, #toast {
+  background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shine);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+}
+.btn, .iconbtn, .chip { border-radius: 999px; transition: transform .18s cubic-bezier(.3, 1.6, .5, 1), filter .18s; }
+.btn:active, .iconbtn:active, .chip:active, .tab:active { transform: scale(.93); filter: brightness(1.35); }
+.btn { padding: 8px 20px; }
+.btn.primary, .chip.on { background: var(--glass-tint); border-color: rgba(255,255,255,.22); color: #fff; }
+.btn.ghost { background: var(--glass); border-color: var(--glass-edge); }
+.btn.big { min-height: 54px; font-size: 17px; font-weight: 700; }
+.btn.small { padding: 4px 14px; }
+.iconbtn:active { background: var(--glass); }
+.chips { padding: 14px 2px; }
+.chip { padding: 8px 18px; font-size: 14px; box-shadow: inset 0 1px 0 rgba(255,255,255,.28); }
+.seg { border-radius: 999px; padding: 4px; }
+.seg button { border-radius: 999px; color: var(--muted); }
+.seg button.on { background: var(--glass-tint); color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
+.top { gap: 10px; min-height: 68px; }
+
+/* סרגל תחתון: קפסולה צפה */
+.tabs { margin: 0 10px calc(8px + env(safe-area-inset-bottom)); padding: 5px; border-radius: 999px; }
+.tab { border-radius: 999px; min-height: 54px; color: var(--text); font-weight: 600; transition: transform .18s; }
+.tab.on { color: var(--accent); background: rgba(127,127,135,.26); box-shadow: inset 0 1px 0 rgba(255,255,255,.2); }
+.mini { margin: 0 10px 8px; width: calc(100% - 20px); border-radius: 999px; padding: 8px 20px; }
+.restbar { border-radius: 999px; padding: 6px 8px 6px 14px; margin: 0 10px 8px; border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+#toast { color: var(--text); border-radius: 999px; background-color: color-mix(in srgb, var(--field) 82%, transparent); }
+
+/* חלונות: זכוכית כהה */
+.backdrop { background: rgba(0,0,0,.5); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+.sheet {
+  background: color-mix(in srgb, var(--field) 80%, transparent); border-top: 1px solid var(--glass-edge); border-radius: 30px 30px 0 0;
+  -webkit-backdrop-filter: blur(34px) saturate(180%); backdrop-filter: blur(34px) saturate(180%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.22);
+}
+
+/* ---------- תוכן על שחור ---------- */
+.wtop { background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); gap: 8px; min-height: 68px; }
+.card, .list { border-color: transparent; background: var(--card); }
+.search, .cell { border-radius: var(--r-btn); }
+.search { border-color: transparent; border-radius: 999px; padding-inline: 18px; }
+
+.exercise { background: none; border: 0; border-radius: 0; padding: 14px 0 6px; margin-top: 10px; border-top: 1px solid var(--line); }
+.exercise.ss { border-inline-start: 4px solid var(--ss); padding-inline-start: 10px; }
+.exname b { font-size: 19px; line-height: 24px; font-weight: 700; }
+.exname small { font-size: 13px; }
+.resttag { font-size: 15px; }
+.sets { margin: 6px calc(-1 * var(--gutter)) 0; }
+.exercise.ss .sets { margin-inline-start: -14px; }
+.setrow { padding-inline: var(--gutter); min-height: 54px; }
+.setrow.head { font-size: 13px; letter-spacing: .4px; min-height: 30px; }
+.setrow:not(.head):nth-of-type(odd) { background: var(--field); }
+.setrow .cell { background: transparent; font-size: 19px; font-weight: 700; }
+.setrow .cell:focus { background: var(--line); }
+.setrow.done { background: var(--good-bg) !important; }
+.settype { font-size: 18px; font-weight: 800; }
+.stat b { font-size: 20px; font-weight: 800; }
+.listrow b, .pick b { font-weight: 700; }
+.pick { min-height: 72px; gap: 14px; }
+
+/* ---------- איורי תרגילים ---------- */
+.avatar { width: 52px; height: 52px; border-radius: 50%; background: #fff; border: 0; color: #55555c; overflow: hidden; }
+.avatar .fig { width: 100%; height: 100%; padding: 2px; }
+.demo { background: #fff; border-radius: var(--r-card); margin: 8px auto 4px; max-width: 360px; aspect-ratio: 1; padding: 10px; }
+.demo .fig { width: 100%; height: 100%; display: block; }
+
+/* כותרת אימון פעיל: מקום לשם האימון גם בטלפון צר */
+.wtop { gap: 6px; }
+.wtop .iconbtn { width: 40px; height: 40px; }
+.wtop .btn { padding-inline: 14px; }
+.wtop .title b { font-size: 17px; }
+.wtop .title small { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini > .grow { min-width: 0; }
+.mini > .grow b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini > .link { flex: none; }
