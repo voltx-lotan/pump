@@ -145,18 +145,111 @@ function youtubeId(url) {
 // אייפון שפתח את הקישור ב-Safari ולא מהאפליקציה שבמסך הבית
 const iosBrowser = () => /iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone;
 
+// ---------- סורק QR בתוך האפליקציה ----------
+// מצלמת הטלפון הרגילה פותחת את הקישור בדפדפן, שבו (באייפון) אין את האימונים. לכן סורקים מכאן.
+const QR_READER = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+let qrReader;
+function loadQrReader() {
+  qrReader ??= new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = QR_READER;
+    s.onload = () => resolve(window.jsQR);
+    s.onerror = () => { qrReader = null; s.remove(); reject(new Error('no-lib')); };
+    document.head.appendChild(s);
+  });
+  return qrReader;
+}
+
+// מקבלים רק את הקוד מתוך הקישור שבמסך. לא פותחים שום כתובת שנסרקה
+const codeFromQr = text => String(text).match(/[?&]screen=(\d{6})(?!\d)/)?.[1] || null;
+
+let scanning = false;
+async function scanScreen() {
+  if (scanning || !saveScreenName()) return;
+  const video = document.getElementById('scanView');
+  const sheet = ui.sheet;
+  if (!navigator.mediaDevices?.getUserMedia) return toast('המצלמה לא זמינה כאן. אפשר להקליד קוד');
+  scanning = true;
+  let stream;
+  const stop = () => {
+    stream?.getTracks().forEach(t => t.stop());
+    scanning = false;
+    video.hidden = true;
+  };
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    const jsQR = await loadQrReader();
+    if (ui.sheet !== sheet) return stop();
+    video.srcObject = stream;
+    video.hidden = false;
+    await video.play();
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const look = () => {
+      // החלון נסגר או שהאפליקציה עברה לרקע: מכבים את המצלמה
+      if (ui.sheet !== sheet || document.hidden) return stop();
+      const w = video.videoWidth, h = video.videoHeight;
+      if (w && h) {
+        canvas.width = w;
+        canvas.height = h;
+        ctx.drawImage(video, 0, 0, w, h);
+        const found = jsQR(ctx.getImageData(0, 0, w, h).data, w, h);
+        const code = found && codeFromQr(found.data);
+        if (code) {
+          stop();
+          navigator.vibrate?.(80);
+          connectTo(code);
+          // החלון נשאר פתוח, כדי לראות שהחיבור הצליח (או למה לא)
+          screenSheet();
+          return toast('הקוד נקלט, מתחבר למסך…');
+        }
+      }
+      setTimeout(look, 150);
+    };
+    look();
+  } catch (e) {
+    stop();
+    toast(e.message === 'no-lib' ? 'אין אינטרנט – לא ניתן לסרוק' : 'לא ניתן לפתוח את המצלמה. אפשר לאשר גישה בהגדרות, או להקליד קוד');
+  }
+}
+
+function saveScreenName() {
+  const name = document.getElementById('screenName').value.trim();
+  if (!name) { toast('הקלד את השם שלך – הוא יופיע על המסך'); return false; }
+  db.settings.userName = name;
+  save();
+  return true;
+}
+
+function connectTo(code) {
+  const changed = code !== db.settings.screenCode;
+  db.settings.screenCode = code;
+  save();
+  if (changed || link.status !== 'on') {
+    clearTimeout(link.timer);
+    link.conn?.close();
+    Object.assign(link, { conn: null, retry: 0 });
+    setLinkStatus('off');
+    screenConnect();
+  } else screenSend(true);
+}
+
 function screenSheet() {
   const s = db.settings;
   openSheet({
     screen: true,
     html: `<h2>מסך חדר כושר</h2>
-      <p class="muted">סרוק במצלמה את קוד ה-QR שעל המסך, או הקלד כאן את 6 הספרות שמופיעות עליו.</p>
-      ${iosBrowser() ? `<p class="note">באייפון, האפליקציה שבמסך הבית שומרת נתונים בנפרד מ-Safari. אם האימונים שלך שם, פתח אותה והקלד את קוד החיבור${s.screenCode ? ` <b class="ltr">${esc(s.screenCode)}</b>` : ''}.</p>` : ''}
+      <p class="muted">לחץ על "סרוק QR" וכוון את המצלמה לקוד שעל המסך. בפעם הבאה הטלפון יתחבר לבד.</p>
+      ${iosBrowser() ? '<p class="note">האימונים שלך באפליקציה שבמסך הבית? פתח אותה וסרוק משם.</p>' : ''}
       <label>השם שלך (יופיע על המסך)<input id="screenName" class="search" maxlength="20" value="${esc(s.userName || '')}" placeholder="למשל: דני"></label>
-      <label>קוד חיבור<input id="screenCode" class="search ltr" inputmode="numeric" maxlength="6" value="${esc(s.screenCode || '')}" placeholder="123456" style="width:100%;letter-spacing:6px;text-align:center;font-size:22px"></label>
       <div class="row" style="margin-top:12px"><span class="screen-dot"></span><span id="screenStatus"></span></div>
-      <button class="btn primary block" data-act="screen-connect">התחבר</button>
+      <video id="scanView" class="scan" playsinline muted hidden></video>
+      <button class="btn primary block" data-act="screen-scan">סרוק QR</button>
       ${s.screenCode ? '<button class="btn block danger" data-act="screen-off">נתק</button>' : ''}
+      <details class="manual"><summary>המצלמה לא עובדת? הקלדת קוד</summary>
+        <input id="screenCode" class="search ltr code-input" inputmode="numeric" maxlength="6" placeholder="123456" aria-label="קוד חיבור">
+        <button class="btn block" data-act="screen-connect">התחבר עם קוד</button>
+      </details>
       <label>סרטון יוטיוב למסך<input id="screenVideo" class="search ltr" type="url" placeholder="https://youtube.com/..."></label>
       <button class="btn block" data-act="screen-video">${icon('play')} הצג במסך</button>`
   });
@@ -165,21 +258,11 @@ function screenSheet() {
 
 Object.assign(actions, {
   'screen-open': () => screenSheet(),
+  'screen-scan': () => scanScreen(),
   'screen-connect': () => {
     const code = document.getElementById('screenCode').value.replace(/\D/g, '');
     if (code.length !== 6) return toast('הקוד צריך להיות 6 ספרות');
-    const name = document.getElementById('screenName').value.trim();
-    if (!name) return toast('הקלד את השם שלך – הוא יופיע על המסך');
-    db.settings.userName = name;
-    const changed = code !== db.settings.screenCode;
-    db.settings.screenCode = code;
-    save();
-    if (changed || link.status !== 'on') {
-      link.conn?.close();
-      Object.assign(link, { conn: null, retry: 0 });
-      setLinkStatus('off');
-      screenConnect();
-    } else screenSend(true);
+    if (saveScreenName()) connectTo(code);
   },
   'screen-off': () => { screenDisconnect(); closeSheet(); toast('נותק מהמסך'); },
   'screen-video': () => sendVideo(document.getElementById('screenVideo').value.trim())
@@ -198,7 +281,7 @@ if (/^\d{6}$/.test(scanned || '')) {
   // בפעם הראשונה צריך רק שם; אחר כך החיבור מיידי
   if (!db.settings.userName) {
     screenSheet();
-    toast('הקוד נקלט! הקלד את השם שלך ולחץ "התחבר"');
+    toast('הקוד נקלט! הקלד את השם שלך וסרוק שוב');
   } else toast('מתחבר למסך...');
 }
 

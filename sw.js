@@ -1,10 +1,10 @@
 // עבודה בלי אינטרנט. קודם מנסים את הרשת כדי לקבל עדכונים, ואם אין, את המטמון.
-const CACHE = 'pump-v3';
+const CACHE = 'pump-v4';
 // האיורים בנפרד: הם לא משתנים, ולכן לא מורידים אותם מחדש בכל גרסה
 const ART = 'pump-art-v1';
 importScripts('js/art.js');
 const FILES = ['./', 'index.html', 'css/style.css', 'css/glass.css', 'js/exercises.js', 'js/art.js', 'js/core.js', 'js/app.js', 'js/screen.js', 'js/glass.js',
-  'display.html', 'js/display.js', 'css/display.css',
+  'display.html', 'display.webmanifest', 'js/display.js', 'css/display.css',
   'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 
 self.addEventListener('install', e => {

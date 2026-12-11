@@ -173,9 +173,8 @@ function pairHtml() {
     <div class="pairqr">${qr.code === code ? qr.svg : ''}</div>
     <div>
       <small>חיבור טלפון למסך</small>
-      <h2>סרוק את הקוד במצלמה של הטלפון</h2>
-      <p class="muted">או הקלד באפליקציה את קוד החיבור (סמל המסך בראש מסך האימון):</p>
-      <div class="bigcode ltr">${esc(code)}</div>
+      <h2>סרוק את ה-QR מתוך Pump</h2>
+      <p class="muted">בטלפון: סמל המסך בראש מסך האימון ← "סרוק QR".</p>
       <p class="muted">אפשר לחבר כמה טלפונים – לכל מתאמן עמודה משלו.</p>
     </div>
   </section>`;
@@ -192,6 +191,9 @@ function render() {
   $('#dclock').textContent = new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
 }
 setInterval(render, 500);
+
+// לחיצה על ה-QR הקטן שבסרגל מגדילה אותו, כדי שגם המתאמן השני יוכל לסרוק
+$('#dqr').addEventListener('click', () => $('#dqr').classList.toggle('big'));
 
 // ---------- יוטיוב ----------
 function youtubeEmbed(url) {
