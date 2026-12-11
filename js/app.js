@@ -781,15 +781,21 @@ function calendarCard() {
 // ---------- הגדרות וגיבוי ----------
 const REST_OPTIONS = [0, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300];
 
+const restText = v => (v ? fmtClock(v) : 'כבוי');
+const restIndex = () => Math.max(0, REST_OPTIONS.indexOf(db.settings.rest));
+const toggle = (key, label) => `<div class="setting"><h2 class="grow">${label}</h2>
+  <button class="switch" role="switch" aria-checked="${!!db.settings[key]}" aria-label="${label}" data-act="switch" data-key="${key}"><i></i></button></div>`;
+
 function settingsView() {
   const s = db.settings;
-  const seg = (key, options) => `<div class="chips">${options.map(([v, l]) =>
-    `<button class="chip ${s[key] === v ? 'on' : ''}" data-act="setting" data-key="${key}" data-v="${v}">${l}</button>`).join('')}</div>`;
+  const seg = (key, options) => `<div class="seg">${options.map(([v, l]) =>
+    `<button class="${s[key] === v ? 'on' : ''}" data-act="setting" data-key="${key}" data-v="${v}">${l}</button>`).join('')}</div>`;
   return header('הגדרות') + `
     <div class="card"><h2>מראה</h2>${seg('theme', [['system', 'לפי המכשיר'], ['dark', 'כהה'], ['light', 'בהיר']])}</div>
-    <div class="card"><h2>זמן מנוחה ברירת מחדל</h2>${seg('rest', REST_OPTIONS.map(v => [v, v ? fmtClock(v) : 'כבוי']))}</div>
-    <div class="card"><h2>צליל בסוף מנוחה</h2>${seg('sound', [[true, 'פעיל'], [false, 'כבוי']])}</div>
-    <div class="card"><h2>רטט בסוף מנוחה</h2>${seg('vibrate', [[true, 'פעיל'], [false, 'כבוי']])}<small>רטט לא נתמך באייפון.</small></div>
+    <div class="card"><div class="setting"><h2 class="grow">זמן מנוחה ברירת מחדל</h2><b id="restValue" class="ltr">${restText(s.rest)}</b></div>
+      <input class="slider" type="range" min="0" max="${REST_OPTIONS.length - 1}" step="1" value="${restIndex()}" style="--p:${restIndex() / (REST_OPTIONS.length - 1) * 100}%" data-rest-slider aria-label="זמן מנוחה ברירת מחדל"></div>
+    <div class="card">${toggle('sound', 'צליל בסוף מנוחה')}
+      ${toggle('vibrate', 'רטט בסוף מנוחה')}<small>רטט לא נתמך באייפון.</small></div>
     <div class="card"><h2>גיבוי</h2>
       <p class="muted">הנתונים נשמרים רק במכשיר הזה. כדאי לייצא גיבוי מדי פעם, וכך גם מעבירים בין טלפונים.</p>
       <button class="btn block" data-act="export">ייצוא גיבוי</button>
@@ -1305,6 +1311,12 @@ const actions = {
   },
   'prog-metric': el => { ui.progMetric = el.dataset.v; render(); },
   'prog-period': el => { ui.progPeriod = el.dataset.v; render(); },
+  // בלי render: כדי שהכפתור של המתג יחליק ולא יוחלף
+  switch: el => {
+    const on = (db.settings[el.dataset.key] = !db.settings[el.dataset.key]);
+    el.setAttribute('aria-checked', on);
+    save();
+  },
   setting: el => {
     const { key, v } = el.dataset;
     db.settings[key] = key === 'theme' ? v : key === 'rest' ? +v : v === 'true';
@@ -1376,3 +1388,13 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 }
 // מבקשים מהדפדפן לא למחוק את הנתונים כשחסר מקום
 navigator.storage?.persist?.().catch(() => {});
+
+// סליידר זמן המנוחה: התצוגה מתעדכנת תוך כדי גרירה
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (!el.matches?.('[data-rest-slider]')) return;
+  db.settings.rest = REST_OPTIONS[+el.value];
+  el.style.setProperty('--p', (el.value / el.max * 100) + '%');
+  $('#restValue').textContent = restText(db.settings.rest);
+  save();
+});
