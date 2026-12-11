@@ -1,8 +1,5 @@
 // מסך חדר הכושר: מקבל את האימון מהטלפונים בזמן אמת ומציג אותו בגדול, לצד סרטון יוטיוב.
 // עד שני טלפונים (או יותר) יכולים להתחבר לאותו מסך, כל אחד בעמודה משלו.
-const PEER_LIB = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
-const PEER_PREFIX = 'pump-gym-';
-const QR_LIB = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js';
 const CODE_KEY = 'pump.display.code', VIDEO_KEY = 'pump.display.video', VIDEO_HIDDEN_KEY = 'pump.display.videoHidden';
 
 const $ = s => document.querySelector(s);
@@ -17,7 +14,8 @@ function fmtClock(sec) {
 
 // מתאמנים מחוברים, לפי מזהה הטלפון: { state, skew, seen, go }
 const athletes = new Map();
-let peer, code = localStorage.getItem(CODE_KEY) || localStorage.getItem('voltx.display.code'), idTries = 0;
+let code = localStorage.getItem(CODE_KEY) || localStorage.getItem('voltx.display.code'), relay;
+const lastSent = new Map();
 
 function newCode() {
   code = String(Math.floor(100000 + Math.random() * 900000));
@@ -30,71 +28,29 @@ function setStatus(text, ok) {
   $('#dstatus').className = 'dstatus ' + (ok ? 'ok' : 'bad');
 }
 
-function loadScript(src, name) {
-  return new Promise((resolve, reject) => {
-    if (window[name]) return resolve(window[name]);
-    const s = document.createElement('script');
-    s.src = src;
-    s.onload = () => resolve(window[name]);
-    s.onerror = reject;
-    document.head.appendChild(s);
-  });
-}
-const loadPeer = () => loadScript(PEER_LIB, 'Peer');
-
-// קוד QR שפותח את האפליקציה בטלפון עם קוד המסך מוכן – בלי להקליד
-let qr = { code: '', svg: '' };
-const pairUrl = () => new URL('./', location.href).href + '?screen=' + code;
-async function makeQr() {
-  try {
-    const qrcode = await loadScript(QR_LIB, 'qrcode');
-    const q = qrcode(0, 'M');
-    q.addData(pairUrl());
-    q.make();
-    qr = { code, svg: q.createSvgTag({ cellSize: 4, margin: 2, scalable: true, alt: 'קוד QR לחיבור הטלפון' }) };
-    $('#dqr').innerHTML = qr.svg;
-    render();
-  } catch (_) { setTimeout(makeQr, 10000); }
-}
-
-async function startPeer() {
-  $('#dcode').textContent = code;
-  if (qr.code !== code) makeQr();
-  setStatus('מתחבר…', false);
-  let Peer;
-  try { Peer = await loadPeer(); } catch (_) {
-    setStatus('אין אינטרנט – מנסה שוב', false);
-    return setTimeout(startPeer, 5000);
-  }
-  peer?.destroy();
-  peer = new Peer(PEER_PREFIX + code);
-  peer.on('open', () => { idTries = 0; setStatus('מוכן', true); render(); });
-  peer.on('connection', conn => {
-    conn.on('data', msg => receive(msg, conn));
-    conn.on('close', () => { for (const a of athletes.values()) if (a.conn === conn) a.conn = null; });
-  });
-  peer.on('disconnected', () => { setStatus('מתחבר מחדש…', false); try { peer.reconnect(); } catch (_) {} });
-  peer.on('error', e => {
-    if (e.type === 'unavailable-id') {
-      // אחרי רענון השרת זוכר את הקוד הישן לכמה שניות; מנסים שוב לפני שמחליפים קוד
-      if (++idTries > 6) { newCode(); idTries = 0; }
-      return setTimeout(startPeer, 5000);
-    }
-    if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) {
-      setStatus('אין חיבור – מנסה שוב', false);
-      setTimeout(startPeer, 5000);
-    }
-  });
-}
-
-function receive(msg, conn) {
+function receive(msg) {
   if (!msg || typeof msg !== 'object' || !msg.id) return;
-  if (msg.type === 'bye') { athletes.delete(msg.id); return render(); }
   if (msg.type === 'video') return showVideo(msg.url);
+  // הודעה ישנה שהגיעה באיחור מהשרת השני
+  if (msg.now <= lastSent.get(msg.id)) return;
+  lastSent.set(msg.id, msg.now);
+  if (msg.type === 'bye') { athletes.delete(msg.id); return render(); }
   if (msg.type !== 'state') return;
   const prev = athletes.get(msg.id);
-  athletes.set(msg.id, { ...prev, state: msg, conn, seen: Date.now(), skew: (msg.now || Date.now()) - Date.now() });
+  athletes.set(msg.id, { ...prev, state: msg, seen: Date.now(), skew: (msg.now || Date.now()) - Date.now() });
+  // טלפון חדש: עונים מיד, כדי שיראה "מחובר"
+  if (!prev) relay.send({ type: 'screen' });
   render();
+}
+
+function startLink() {
+  $('#dcode').textContent = code;
+  setStatus('מתחבר…', false);
+  relay = openRelay({
+    code, listen: 'up', send: 'down', onMessage: receive,
+    onState: open => setStatus(open ? 'מוכן' : 'אין אינטרנט – מנסה שוב', open)
+  });
+  setInterval(() => relay.send({ type: 'screen' }), 4000);
 }
 
 // ---------- תצוגה ----------
@@ -170,13 +126,11 @@ function athleteHtml(a) {
 
 function pairHtml() {
   return `<section class="pair">
-    <div class="pairqr">${qr.code === code ? qr.svg : ''}</div>
-    <div>
-      <small>חיבור טלפון למסך</small>
-      <h2>סרוק את ה-QR מתוך Pump</h2>
-      <p class="muted">בטלפון: סמל המסך בראש מסך האימון ← "סרוק QR".</p>
-      <p class="muted">אפשר לחבר כמה טלפונים – לכל מתאמן עמודה משלו.</p>
-    </div>
+    <small>חיבור טלפון למסך</small>
+    <h2>הקלד את הקוד ב-Pump</h2>
+    <div class="bigcode ltr">${esc(code)}</div>
+    <p class="muted">בטלפון: סמל המסך בראש מסך האימון ← שם וקוד ← "התחבר".</p>
+    <p class="muted">הקוד קבוע, מקלידים אותו פעם אחת. אפשר לחבר כמה טלפונים – לכל מתאמן עמודה משלו.</p>
   </section>`;
 }
 
@@ -192,8 +146,6 @@ function render() {
 }
 setInterval(render, 500);
 
-// לחיצה על ה-QR הקטן שבסרגל מגדילה אותו, כדי שגם המתאמן השני יוכל לסרוק
-$('#dqr').addEventListener('click', () => $('#dqr').classList.toggle('big'));
 
 // ---------- יוטיוב ----------
 function youtubeEmbed(url) {
@@ -242,5 +194,5 @@ keepAwake();
 
 if (localStorage.getItem(VIDEO_KEY)) showVideo(localStorage.getItem(VIDEO_KEY), !!localStorage.getItem(VIDEO_HIDDEN_KEY));
 else setVideoHidden(true);
-startPeer();
+startLink();
 render();

@@ -278,9 +278,5 @@ label .search { margin-top: 4px; color: var(--text); }
 .credit { text-align: center; font-size: 12px; }
 .credit a { color: inherit; }
 
-/* סורק ה-QR */
-.scan { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--r-card); background: #000; margin-top: 12px; }
-.scan[hidden] { display: none; }
-.manual { margin: 12px 0; }
-.manual summary { color: var(--muted); cursor: pointer; min-height: 36px; }
+/* קוד החיבור למסך */
 .code-input { width: 100%; letter-spacing: 6px; text-align: center; font-size: 22px; }
