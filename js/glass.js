@@ -108,3 +108,10 @@
   document.addEventListener('pointerup', e => release(e, false));
   document.addEventListener('pointercancel', e => release(e, true));
 })();
+
+// כמו אפליקציה רגילה: בלי קירוב והרחקה. אייפון מתעלם מ-user-scalable=no, לכן חוסמים גם את המחוות
+(() => {
+  const block = e => e.preventDefault();
+  ['gesturestart', 'gesturechange'].forEach(t => document.addEventListener(t, block, { passive: false }));
+  document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+})();
