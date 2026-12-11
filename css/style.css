@@ -22,6 +22,10 @@ body {
 #screen {
   max-width: 720px; margin: 0 auto;
   padding: env(safe-area-inset-top) var(--gutter) calc(var(--dock, 70px) + 24px);
+  /* כל עמוד גבוה מעט מהמסך, גם כשהוא כמעט ריק. באייפון, עמוד שלא נגלל זז כולו במשיכה, כולל הסרגל,
+     והסרגל גם יושב בו גבוה יותר. כך כל העמודים מתנהגים כמו עמוד התרגילים. */
+  min-height: calc(100vh + 1px);
+  min-height: calc(100lvh + 1px);
 }
 button, input, select { font: inherit; color: inherit; }
 button { background: none; border: 0; cursor: pointer; text-align: start; }
