@@ -45,7 +45,7 @@ powershell -ExecutionPolicy Bypass -File serve.ps1
 |---|---|
 | `js/exercises.js` | ספריית התרגילים |
 | `js/core.js` | שמירה, שיאים וסטטיסטיקות |
-| `js/figures.js` | איורי התרגילים |
+| `js/art.js`, `img/ex/` | איורי התרגילים |
 | `css/glass.css` | המראה (רקע שחור, כפתורי זכוכית) |
 | `js/glass.js` | הבועה הגולשת וקפיציות הכפתורים |
 | `js/app.js` | מסכים ופעולות |
@@ -53,3 +53,7 @@ powershell -ExecutionPolicy Bypass -File serve.ps1
 | `display.html`, `js/display.js`, `css/display.css` | מסך חדר הכושר |
 | `css/style.css` | עיצוב וצבעים |
 | `sw.js` | עבודה בלי אינטרנט. כשמוסיפים קובץ חדש צריך לרשום אותו ברשימה שם |
+
+## קרדיטים
+
+איורי התרגילים: [Exercise data by RepDB (repdb.co)](https://repdb.co). מותר להשתמש בהם בתוך האפליקציה עם הקרדיט הזה, ואסור להפיץ אותם בנפרד כמאגר ([הרישיון](https://github.com/RepDB/exercise-dataset/blob/main/LICENSE-DATA.md)).

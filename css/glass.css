@@ -122,10 +122,16 @@ body:not(.display):has(.wtop)::before { display: none; }
 .pick { min-height: 72px; gap: 14px; }
 
 /* ---------- איורי תרגילים ---------- */
-.avatar { width: 52px; height: 52px; border-radius: 50%; background: #fff; border: 0; color: #55555c; overflow: hidden; }
-.avatar .fig { width: 100%; height: 100%; padding: 2px; }
-.demo { background: #fff; border-radius: var(--r-card); margin: 8px auto 4px; max-width: 360px; aspect-ratio: 1; padding: 10px; }
-.demo .fig { width: 100%; height: 100%; display: block; }
+.avatar { width: 52px; height: 52px; border-radius: 50%; background: #dff2fc; border: 0; color: #55555c; overflow: hidden; }
+.avatar .fig { display: block; width: 100%; height: 100%; }
+.avatar .fig img { width: 100%; height: 100%; object-fit: cover; }
+.demo { background: #dff2fc; border-radius: var(--r-card); margin: 8px auto 4px; max-width: 360px; aspect-ratio: 1; overflow: hidden; }
+.demo .fig { position: relative; width: 100%; height: 100%; display: block; }
+.demo .fig img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+/* מעבר בין תנוחת ההתחלה לתנוחת הסוף */
+.motion img + img { opacity: 0; animation: pose 2.8s ease-in-out infinite; }
+@keyframes pose { 0%, 38% { opacity: 0; } 50%, 88% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .motion img + img { animation: none; opacity: 1; } }
 
 /* כותרת אימון פעיל: מקום לשם האימון גם בטלפון צר */
 .wtop { gap: 6px; }

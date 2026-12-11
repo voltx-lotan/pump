@@ -837,7 +837,8 @@ function settingsView() {
       <button class="btn block" data-act="import">שחזור מקובץ</button>
       ${autoRows()}
     </div>
-    <img class="logo big" src="icons/icon-192.png" alt="Pump">`;
+    <img class="logo big" src="icons/icon-192.png" alt="Pump">
+    <p class="muted credit"><a href="https://repdb.co" target="_blank" rel="noopener" dir="ltr">Exercise data by RepDB (repdb.co)</a></p>`;
 }
 
 // בטלפון נפתח חלון השיתוף ("שמירה בקבצים"), ובמחשב הקובץ יורד
