@@ -13,7 +13,7 @@ $types = @{
 $listener = New-Object Net.HttpListener
 $listener.Prefixes.Add("http://localhost:$Port/")
 $listener.Start()
-Write-Host "VoltX is running at http://localhost:$Port/  (Ctrl+C to stop)"
+Write-Host "Pump is running at http://localhost:$Port/  (Ctrl+C to stop)"
 
 while ($listener.IsListening) {
   $context = $listener.GetContext()

@@ -2,7 +2,7 @@
 // החיבור ישיר בין המכשירים (WebRTC דרך PeerJS). שרת PeerJS הציבורי משמש רק ליצירת הקשר הראשונה;
 // נתוני האימון עוברים ישירות מהטלפון למסך.
 const PEER_LIB = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
-const PEER_PREFIX = 'voltx-gym-';
+const PEER_PREFIX = 'pump-gym-';
 
 let peerLib;
 function loadPeer() {

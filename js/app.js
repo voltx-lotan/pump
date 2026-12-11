@@ -196,13 +196,16 @@ function homeView() {
       <small>${d}</small><span>${on ? icon('check') : ''}</span></div>`;
   }).join('');
 
-  return `<header class="top"><h1>אימון</h1>
+  return `<header class="top"><img class="logo" src="icons/icon-192.png" alt="Pump"><h1>אימון</h1>
       <button class="iconbtn" data-act="screen-open" aria-label="מסך חדר כושר">${icon('tv')}${screenDot()}</button>
       <button class="iconbtn" data-act="tab" data-tab="history" aria-label="היסטוריה ולוח שנה">${icon('calendar')}</button>
       <button class="iconbtn" data-act="open-settings" aria-label="הגדרות">${icon('user')}</button></header>
     ${db.active
       ? `<button class="btn primary block big" data-act="resume">${icon('play')} המשך אימון</button>`
       : `<button class="btn primary block big" data-act="start-menu">${icon('play')} התחל אימון</button>`}
+    ${backupDue() ? `<div class="card"><h2>הגיע זמן הגיבוי השבועי</h2>
+      <p class="muted">שמור קובץ מחוץ לאפליקציה, כדי שהאימונים לא יאבדו.</p>
+      <button class="btn primary block" data-act="export">שמור גיבוי</button></div>` : ''}
     <div class="card">
       <div class="row"><h2 class="grow">השבוע</h2>${weekStreak() ? `<small>🔥 רצף של ${plural(weekStreak(), 'שבוע', 'שבועות')}</small>` : ''}</div>
       <small>${plural(week.workouts, 'אימון אחד', 'אימונים')} · ${fmtKg(week.volume)} · ${plural(week.sets, 'סט אחד', 'סטים')}</small>
@@ -829,20 +832,55 @@ function settingsView() {
       ${toggle('sound', 'צליל בסוף מנוחה')}
       ${toggle('vibrate', 'רטט בסוף מנוחה')}<small>רטט לא נתמך באייפון.</small></div>
     <div class="card"><h2>גיבוי</h2>
-      <p class="muted">הנתונים נשמרים רק במכשיר הזה. כדאי לייצא גיבוי מדי פעם. בעזרתו אפשר גם להעביר את הנתונים לטלפון אחר.</p>
-      <button class="btn block" data-act="export">ייצוא גיבוי</button>
-      <button class="btn block" data-act="import">שחזור מגיבוי</button>
-    </div>`;
+      <p class="muted">הנתונים נשמרים רק במכשיר הזה. פעם בשבוע נשמר בו עותק אוטומטי, ותופיע תזכורת לשמור קובץ מחוץ לאפליקציה (למשל ב"קבצים"). הקובץ מאפשר גם לעבור לטלפון אחר.</p>
+      <button class="btn block" data-act="export">שמירת קובץ גיבוי</button>
+      <button class="btn block" data-act="import">שחזור מקובץ</button>
+      ${autoRows()}
+    </div>
+    <img class="logo big" src="icons/icon-192.png" alt="Pump">`;
 }
 
-function exportBackup() {
-  const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `voltx-backup-${new Date().toISOString().slice(0, 10)}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+// בטלפון נפתח חלון השיתוף ("שמירה בקבצים"), ובמחשב הקובץ יורד
+async function exportBackup() {
+  const name = `pump-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  const file = new File([JSON.stringify(db, null, 2)], name, { type: 'application/json' });
+  let shared = false;
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); shared = true; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  if (!shared) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  db.settings.lastExport = Date.now();
+  save();
+  render();
 }
+
+// ---------- גיבוי שבועי ----------
+// פעם בשבוע נשמר לבד עותק בתוך המכשיר (שניים אחרונים). הוא מגן מפני טעות או נתונים פגומים,
+// אבל לא ממחיקת האפליקציה, ולכן מזכירים גם לשמור קובץ.
+const AUTO_KEY = 'pump.auto';
+const WEEK = 7 * 86400000;
+
+function autoCopies() {
+  try { return JSON.parse(localStorage.getItem(AUTO_KEY) || '[]'); } catch (_) { return []; }
+}
+function autoBackup() {
+  if (!db.workouts.length && !db.routines.length) return;
+  const copies = autoCopies();
+  if (copies[0] && Date.now() - copies[0].at < WEEK) return;
+  try { localStorage.setItem(AUTO_KEY, JSON.stringify([{ at: Date.now(), data: db }, ...copies].slice(0, 2))); } catch (_) {}
+}
+const backupDue = () => db.workouts.length > 0 &&
+  Date.now() - (db.settings.lastExport || Math.min(...db.workouts.map(w => w.start))) > WEEK;
+
+const autoRows = () => autoCopies().map((c, i) =>
+  `<button class="btn block" data-act="restore-auto" data-n="${i}">שחזור מהעותק האוטומטי מ-${fmtShort(c.at)}</button>`).join('');
 
 $('#importFile').addEventListener('change', async e => {
   const file = e.target.files[0];
@@ -997,7 +1035,7 @@ function toast(text) {
 
 // end = מתי נגמר (שעון אמיתי). paused = כמה נשאר כשהטיימר מושהה. from = התרגיל שהסט שלו סומן
 const rest = { end: 0, total: 0, paused: 0, from: 0 };
-const REST_KEY = 'voltx.rest';
+const REST_KEY = 'pump.rest';
 let audio;
 
 const restOn = () => !!(rest.end || rest.paused);
@@ -1364,6 +1402,16 @@ const actions = {
     render();
   },
   export: () => exportBackup(),
+  'restore-auto': el => {
+    const copy = autoCopies()[+el.dataset.n];
+    confirmSheet('לחזור לעותק הזה?', `כל מה שתועד אחרי ${fmtDate(copy.at)} יימחק.`, 'שחזר', () => {
+      db = normalizeDb(copy.data);
+      save();
+      applyTheme();
+      render();
+      toast('הנתונים שוחזרו');
+    });
+  },
   import: () => $('#importFile').click(),
 
   'close-sheet': () => closeSheet(),
@@ -1417,6 +1465,8 @@ document.addEventListener('keydown', e => {
 document.addEventListener('focusin', e => { if (e.target.classList.contains('cell')) e.target.select(); });
 
 // ---------- הפעלה ----------
+autoBackup();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) autoBackup(); });
 applyTheme();
 history.replaceState({ depth: 0 }, '');
 render(true);

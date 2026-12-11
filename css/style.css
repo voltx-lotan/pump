@@ -269,3 +269,7 @@ label .search { margin-top: 4px; color: var(--text); }
 .screen-status { font-weight: 600; }
 .screen-status.s-on { color: var(--good); }
 .note { background: var(--field); border: 1px solid var(--line); border-radius: var(--r-btn); padding: 10px 12px; margin-top: 10px; font-size: 13px; }
+
+/* הלוגו */
+.logo { width: 44px; height: 44px; border-radius: 11px; flex: none; }
+.logo.big { display: block; width: 96px; height: 96px; border-radius: 22px; margin: 24px auto 0; }

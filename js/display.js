@@ -1,9 +1,9 @@
 // מסך חדר הכושר: מקבל את האימון מהטלפונים בזמן אמת ומציג אותו בגדול, לצד סרטון יוטיוב.
 // עד שני טלפונים (או יותר) יכולים להתחבר לאותו מסך, כל אחד בעמודה משלו.
 const PEER_LIB = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
-const PEER_PREFIX = 'voltx-gym-';
+const PEER_PREFIX = 'pump-gym-';
 const QR_LIB = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js';
-const CODE_KEY = 'voltx.display.code', VIDEO_KEY = 'voltx.display.video', VIDEO_HIDDEN_KEY = 'voltx.display.videoHidden';
+const CODE_KEY = 'pump.display.code', VIDEO_KEY = 'pump.display.video', VIDEO_HIDDEN_KEY = 'pump.display.videoHidden';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -17,7 +17,7 @@ function fmtClock(sec) {
 
 // מתאמנים מחוברים, לפי מזהה הטלפון: { state, skew, seen, go }
 const athletes = new Map();
-let peer, code = localStorage.getItem(CODE_KEY), idTries = 0;
+let peer, code = localStorage.getItem(CODE_KEY) || localStorage.getItem('voltx.display.code'), idTries = 0;
 
 function newCode() {
   code = String(Math.floor(100000 + Math.random() * 900000));

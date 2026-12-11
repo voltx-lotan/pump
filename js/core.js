@@ -1,5 +1,5 @@
 // שכבת הנתונים: שמירה, חישובים וסטטיסטיקות. אין כאן קוד תצוגה.
-const STORE_KEY = 'voltx.v1';
+const STORE_KEY = 'pump.v1';
 
 const emptyDb = () => ({
   version: 1,
@@ -16,7 +16,8 @@ let storageProblem = '';
 function loadDb() {
   let raw = null;
   try {
-    raw = localStorage.getItem(STORE_KEY);
+    // השם הישן: כדי שמי שהתקין לפני שינוי השם לא יאבד את האימונים
+    raw = localStorage.getItem(STORE_KEY) || localStorage.getItem('voltx.v1');
     if (!raw) return emptyDb();
     return normalizeDb(JSON.parse(raw));
   } catch (e) {
