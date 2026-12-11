@@ -270,22 +270,3 @@ function trackedExercises() {
   }
   return Object.keys(n).sort((a, b) => n[b] - n[a]);
 }
-
-// תבניות מוכנות לבחירה. [מזהה תרגיל, סטים, חזרות]
-const READY_ROUTINES = [
-  { id: 'r-push', name: 'Push – חזה, כתפיים ויד אחורית', items: [['bench-bb', 4, 8], ['incline-db', 3, 10], ['ohp-db', 3, 10], ['lat-raise-db', 3, 15], ['pushdown-rope', 3, 12]] },
-  { id: 'r-pull', name: 'Pull – גב ויד קדמית', items: [['deadlift', 3, 5], ['lat-pulldown', 3, 10], ['row-cable', 3, 10], ['face-pull', 3, 15], ['curl-db', 3, 12]] },
-  { id: 'r-legs', name: 'Legs – רגליים', items: [['squat-bb', 4, 6], ['rdl-bb', 3, 8], ['leg-press', 3, 12], ['leg-curl-seated', 3, 12], ['calf-standing', 4, 15]] },
-  { id: 'r-upper', name: 'Upper – פלג גוף עליון', items: [['bench-bb', 4, 8], ['row-bb', 4, 8], ['ohp-db', 3, 10], ['lat-pulldown', 3, 10], ['curl-db', 2, 12], ['pushdown', 2, 12]] },
-  { id: 'r-lower', name: 'Lower – פלג גוף תחתון', items: [['squat-bb', 4, 6], ['rdl-db', 3, 10], ['bulgarian', 3, 10], ['leg-ext', 3, 12], ['plank', 3, 0]] },
-  { id: 'r-full', name: 'Full Body – כל הגוף', items: [['squat-bb', 3, 8], ['bench-db', 3, 10], ['row-db', 3, 10], ['ohp-db', 2, 10], ['crunch-cable', 3, 15]] }
-];
-
-// הופך תבנית מוכנה לתבנית רגילה (חזרות כיעד, משקל ריק)
-const readyToRoutine = r => ({
-  id: r.id, name: r.name,
-  items: r.items.map(([ex, sets, reps]) => ({
-    ex, note: '', rest: db.settings.rest,
-    sets: Array.from({ length: sets }, () => ({ type: 'N', w: '', r: reps ? String(reps) : '', t: reps ? '' : '30' }))
-  }))
-});

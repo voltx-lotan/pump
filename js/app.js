@@ -9,7 +9,6 @@ const ui = {
   sheet: null,
   calendar: new Date(),
   exMetric: null,
-  routineSeg: 'mine',
   exRoot: { q: '', muscle: '' },   // חיפוש בלשונית התרגילים
   progMetric: 'volume', progPeriod: '3m', progEx: null,
   tip: null
@@ -235,25 +234,7 @@ function routineMuscles(r) {
 const folderOf = r => db.folders.find(f => f.id === r.folder) || null;
 
 function routinesView() {
-  const seg = `<div class="seg" role="tablist">
-      <button role="tab" aria-selected="${ui.routineSeg !== 'ready'}" class="${ui.routineSeg !== 'ready' ? 'on' : ''}" data-act="routine-seg" data-v="mine">התבניות שלי</button>
-      <button role="tab" aria-selected="${ui.routineSeg === 'ready'}" class="${ui.routineSeg === 'ready' ? 'on' : ''}" data-act="routine-seg" data-v="ready">תבניות מוכנות</button></div>`;
-  const top = header('תבניות', `<button class="iconbtn" data-act="new-routine" aria-label="תבנית חדשה">${icon('plus')}</button>`, false) + seg;
-
-  if (ui.routineSeg === 'ready') {
-    return top + '<p class="muted">נקודת פתיחה. החזרות הן יעד, ואת המשקל תמלא במהלך האימון.</p>' + READY_ROUTINES.map(r => {
-      const full = readyToRoutine(r);
-      return `<article class="card">
-        <h2>${esc(r.name)}</h2>
-        <small>${routineMuscles(full)} · ${plural(r.items.length, 'תרגיל אחד', 'תרגילים')}</small>
-        <p class="muted"><bdi>${full.items.map(i => esc(getExercise(i.ex).name)).join(', ')}</bdi></p>
-        <div class="grid2">
-          <button class="btn" data-act="copy-ready" data-id="${r.id}">הוסף לתבניות שלי</button>
-          <button class="btn primary" data-act="start-ready" data-id="${r.id}">התחל אימון</button>
-        </div></article>`;
-    }).join('');
-  }
-  return top + myRoutines();
+  return header('תבניות', `<button class="iconbtn" data-act="new-routine" aria-label="תבנית חדשה">${icon('plus')}</button>`, false) + myRoutines();
 }
 
 function myRoutines() {
@@ -275,7 +256,7 @@ function myRoutines() {
       <button class="btn" data-act="new-folder">${icon('folder')} תיקייה חדשה</button>
     </div>
     ${db.routines.length || db.folders.length ? folders + looseHtml
-      : empty('אין תבניות עדיין', 'בנה תבנית פעם אחת והתחל אותה בלחיצה, או בחר אחת מ"תבניות מוכנות".')}`;
+      : empty('אין תבניות עדיין', 'בנה תבנית פעם אחת והתחל אותה בלחיצה.')}`;
 }
 
 // חלון קטן עם שדה טקסט אחד (שם תיקייה)
@@ -1366,14 +1347,6 @@ const actions = {
       { label: `${icon('plus')} אימון ריק`, run: () => startWorkout(null) },
       ...db.routines.map(r => ({ label: `<bdi>${esc(r.name)}</bdi>`, run: () => startWorkout(r) }))
     ]);
-  },
-  'routine-seg': el => { ui.routineSeg = el.dataset.v; render(); },
-  'start-ready': el => startWorkout(readyToRoutine(READY_ROUTINES.find(r => r.id === el.dataset.id))),
-  'copy-ready': el => {
-    const r = readyToRoutine(READY_ROUTINES.find(x => x.id === el.dataset.id));
-    db.routines.push({ ...r, id: uid() });
-    save();
-    toast('נוסף לתבניות שלי');
   },
   'prog-metric': el => { ui.progMetric = el.dataset.v; render(); },
   'prog-period': el => { ui.progPeriod = el.dataset.v; render(); },
