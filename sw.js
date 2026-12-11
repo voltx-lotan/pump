@@ -1,5 +1,5 @@
 ﻿// ×¢×‘×•×“×” ×‘×œ×™ ××™× ×˜×¨× ×˜. ×§×•×“× ×ž× ×¡×™× ××ª ×”×¨×©×ª ×›×“×™ ×œ×§×‘×œ ×¢×“×›×•× ×™×, ×•×× ××™×Ÿ, ××ª ×”×ž×˜×ž×•×Ÿ.
-const CACHE = 'voltx-v11';
+const CACHE = 'voltx-v12';
 const FILES = ['./', 'index.html', 'css/style.css', 'css/glass.css', 'js/exercises.js', 'js/figures.js', 'js/core.js', 'js/app.js', 'js/screen.js', 'js/glass.js',
   'display.html', 'js/display.js', 'css/display.css',
   'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];

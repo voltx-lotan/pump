@@ -119,12 +119,20 @@ function renderDock() {
       <span class="grow"><b>${esc(db.active.name)}</b><small id="miniClock" class="ltr"></small></span>
       <span class="link">המשך אימון</span></button>`;
   }
-  if (!p) {
-    const tab = (id, ic, label) =>
-      `<button class="tab ${ui.tab === id ? 'on' : ''}" data-act="tab" data-tab="${id}" ${ui.tab === id ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></button>`;
-    html += `<nav class="tabs" aria-label="ניווט ראשי">${tab('home', 'dumbbell', 'אימון')}${tab('routines', 'list', 'תבניות')}${tab('exercises', 'book', 'תרגילים')}${tab('history', 'calendar', 'היסטוריה')}${tab('progress', 'chart', 'התקדמות')}</nav>`;
+  // הסרגל התחתון נבנה פעם אחת ולא מתחלף, כדי שהבועה שבו תגלוש בין הלשוניות
+  const dock = $('#dock');
+  if (!dock.querySelector('nav.tabs')) {
+    const tab = (id, ic, label) => `<button class="tab" data-act="tab" data-tab="${id}">${icon(ic)}<span>${label}</span></button>`;
+    dock.innerHTML = `<div class="docktop"></div><nav class="tabs" aria-label="ניווט ראשי">${tab('home', 'dumbbell', 'אימון')}${tab('routines', 'list', 'תבניות')}${tab('exercises', 'book', 'תרגילים')}${tab('history', 'calendar', 'היסטוריה')}${tab('progress', 'chart', 'התקדמות')}</nav>`;
   }
-  $('#dock').innerHTML = html;
+  dock.querySelector('.docktop').innerHTML = html;
+  const nav = dock.querySelector('nav.tabs');
+  nav.hidden = !!p;
+  for (const b of nav.querySelectorAll('.tab')) {
+    const on = b.dataset.tab === ui.tab;
+    b.classList.toggle('on', on);
+    on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
+  }
   document.body.style.setProperty('--dock', $('#dock').offsetHeight + 'px');
   tick();
 }

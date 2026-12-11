@@ -66,6 +66,7 @@ small { font-size: 13px; line-height: 18px; }
 .tabs.pressed { transform: scale(1.035); }
 .tab { border-radius: 999px; min-height: 54px; color: var(--text); font-weight: 600; font-size: 11px; }
 .tab.on { color: var(--accent); }
+.tabs[hidden] { display: none; }
 .mini { margin: 0 var(--gutter) 8px; width: calc(100% - 2 * var(--gutter)); border-radius: 999px; padding: 8px 20px; }
 .restbar { border-radius: 999px; padding: 6px 8px 6px 14px; margin: 0 var(--gutter) 8px; }
 #toast { color: var(--text); border-radius: 999px; background-color: rgba(44,44,48,.7); }
@@ -165,8 +166,8 @@ small { font-size: 13px; line-height: 18px; }
 /* במנוחה: גלולה אפורה בהירה כמו ב-Hevy */
 .lens { position: absolute; left: 0; top: 4px; bottom: 4px; border-radius: 999px; pointer-events: none;
   background: rgba(255,255,255,.13);
-  transition: transform .55s var(--spring), width .45s var(--spring), --angle .55s var(--ease), --shine .55s var(--ease),
-    scale .5s var(--spring), background-color .4s var(--ease), box-shadow .4s var(--ease); }
+  will-change: transform;
+  transition: background-color .3s var(--ease), box-shadow .3s var(--ease); }
 .seg > .lens { top: 3px; bottom: 3px; background: var(--accent); }
 :root[data-theme="light"] .tabs > .lens { background: rgba(0,0,0,.07); }
 /* שפת הזכוכית: אור שמסתובב לפי מקום הבועה */
@@ -176,12 +177,11 @@ small { font-size: 13px; line-height: 18px; }
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor; mask-composite: exclude; opacity: 0; transition: opacity .35s var(--ease); }
 /* בתנועה ובגרירה: הבועה גדלה ונעשית עדשה צלולה, עם צבע דק בשוליים */
-.lens.moving, .dragging > .lens, .pressed > .lens { z-index: 2; scale: 1.1 1.16; background-color: rgba(255,255,255,.04);
+.lens.moving, .dragging > .lens, .pressed > .lens { z-index: 2; background-color: rgba(255,255,255,.04);
   background-image: radial-gradient(80% 60% at var(--shine) 0%, rgba(255,255,255,.22), transparent 70%);
   box-shadow: inset 0 0 12px rgba(255,255,255,.16), inset 4px 0 8px rgba(100,200,255,.18), inset -4px 0 8px rgba(255,120,200,.16), 0 8px 22px rgba(0,0,0,.3); }
 .lens.moving::before, .dragging > .lens::before, .pressed > .lens::before { opacity: 1; }
 .seg > .lens.moving, .seg.dragging > .lens { background-color: color-mix(in srgb, var(--accent) 70%, transparent); }
-.dragging > .lens { transition: --angle .1s, --shine .1s, scale .5s var(--spring), background-color .4s, box-shadow .4s; }
 
 /* ---------- מתג וסליידר: אותה תנועה רכה ---------- */
 .switch i { transition: inset-inline-start .5s var(--spring), scale .35s var(--ease), background .3s var(--ease); }
