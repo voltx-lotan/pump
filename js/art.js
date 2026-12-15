@@ -8,7 +8,7 @@
     'decline-bb': 'decline-bench-press-barbell', 'chest-press-m': 'chest-press-machine', 'incline-press-m': 'smith-machine-incline-bench-press',
     'fly-db': 'db-fly', 'fly-cable': 'cable-fly', 'pec-deck': 'pec-deck', 'push-up': 'push-up', 'dips-chest': 'dips',
     'deadlift': 'deadlift', 'pull-up': 'pull-up', 'pull-up-w': 'weighted-pull-up', 'chin-up': 'chin-ups',
-    'lat-pulldown': 'lat-pulldown', 'lat-pulldown-close': 'close-grip-lat-pulldown', 'row-bb': 'barbell-row', 'row-db': 'single-arm-db-row',
+    'lat-pulldown': 'lat-pulldown', 'lat-pulldown-close': 'close-grip-lat-pulldown', 'lat-pulldown-single': 'one-arm-lat-pulldown', 'row-bb': 'barbell-row', 'row-db': 'single-arm-db-row',
     'row-cable': 'seated-cable-row', 'row-m': 'chest-supported-machine-row', 'row-tbar': 't-bar-row', 'pullover-cable': 'straight-arm-pulldown',
     'back-ext': 'back-extension', 'shrug-db': 'db-shrug',
     'ohp-bb': 'ohp', 'ohp-db': 'dumbbell-shoulder-press', 'ohp-m': 'machine-shoulder-press', 'arnold': 'arnold-press',
