@@ -584,7 +584,7 @@ function exerciseRows(query, muscle, act, selected = []) {
   const q = query.trim().toLowerCase();
   const list = allExercises()
     .filter(e => (!muscle || e.muscle === muscle) &&
-      (!q || e.name.toLowerCase().includes(q) || MUSCLES[e.muscle]?.includes(q)))
+      (!q || e.name.toLowerCase().includes(q) || e.alias?.includes(q) || MUSCLES[e.muscle]?.includes(q)))
     .sort((a, b) => a.name.localeCompare(b.name));
   if (!list.length) {
     return empty('לא נמצא תרגיל', 'נסה חיפוש אחר, או צור תרגיל חדש.') +

@@ -33,6 +33,7 @@ const BUILTIN_EXERCISES = [
   ['chin-up', 'Chin Up', 'back', 'bodyweight', 'bw'],
   ['lat-pulldown', 'Lat Pulldown (Cable)', 'back', 'cable'],
   ['lat-pulldown-close', 'Lat Pulldown - Close Grip (Cable)', 'back', 'cable'],
+  ['lat-pulldown-single', 'Single Arm Lat Pulldown (Cable)', 'back', 'cable', 'wr', 'פולדאון ביד אחת'],
   ['row-bb', 'Bent Over Row (Barbell)', 'back', 'barbell'],
   ['row-db', 'Dumbbell Row', 'back', 'dumbbell'],
   ['row-cable', 'Seated Cable Row', 'back', 'cable'],
@@ -113,4 +114,4 @@ const BUILTIN_EXERCISES = [
   ['elliptical', 'Elliptical Trainer', 'cardio', 'machine', 'time'],
   ['rowing', 'Rowing Machine', 'cardio', 'machine', 'time'],
   ['jump-rope', 'Jump Rope', 'cardio', 'other', 'time']
-].map(([id, name, muscle, equipment, type = 'wr']) => ({ id, name, muscle, equipment, type }));
+].map(([id, name, muscle, equipment, type = 'wr', alias = '']) => ({ id, name, muscle, equipment, type, alias }));
