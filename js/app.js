@@ -332,7 +332,7 @@ function editorView(p) {
 
 function exerciseBlock(item, i, mode, data) {
   const ex = getExercise(item.ex);
-  const prev = previousSets(item.ex, mode === 'edit' ? data.start : Infinity);
+  const prev = previousSets(item.ex, mode === 'edit' ? data.start : Infinity, i);
   const checkable = mode !== 'routine';
   const cols = ex.type === 'wr' ? ['w', 'r'] : ex.type === 'bw' ? ['r'] : ['t'];
   const colName = { w: 'ק"ג', r: 'חזרות', t: 'שניות' };
@@ -392,10 +392,10 @@ function updateLiveStats() {
 }
 
 const newSet = (from) => ({ type: 'N', w: from?.w ?? '', r: from?.r ?? '', t: from?.t ?? '', done: false });
-const newItem = exId => ({
+const newItem = (exId, pos = null) => ({
   ex: exId, note: '', rest: getExercise(exId).muscle === 'cardio' ? 0 : db.settings.rest,
-  sets: Array.from({ length: Math.max(1, previousSets(exId).length) }, (_, j) => {
-    const p = previousSets(exId)[j];
+  sets: Array.from({ length: Math.max(1, previousSets(exId, Infinity, pos).length) }, (_, j) => {
+    const p = previousSets(exId, Infinity, pos)[j];
     return { ...newSet(), type: p?.type || 'N' };
   })
 });
@@ -429,7 +429,7 @@ function toggleSet(i, j) {
   const data = editorData();
   const item = data.items[i], set = item.sets[j], ex = getExercise(item.ex);
   if (!set.done) {
-    const before = previousSets(item.ex, editorMode() === 'edit' ? data.start : Infinity)[j];
+    const before = previousSets(item.ex, editorMode() === 'edit' ? data.start : Infinity, i)[j];
     for (const c of ['w', 'r', 't']) {
       if (set[c] === '' || set[c] == null) set[c] = before?.[c] || set.target?.[c] || '';
     }
@@ -1126,7 +1126,7 @@ function openRestSheet() {
   let nextHtml = '';
   if (next) {
     const item = db.active.items[next.i], set = item.sets[next.j], ex = getExercise(item.ex);
-    const hint = ['w', 'r', 't'].reduce((o, c) => ({ ...o, [c]: set[c] || previousSets(item.ex)[next.j]?.[c] || set.target?.[c] || '' }), {});
+    const hint = ['w', 'r', 't'].reduce((o, c) => ({ ...o, [c]: set[c] || previousSets(item.ex, Infinity, next.i)[next.j]?.[c] || set.target?.[c] || '' }), {});
     const values = num(hint.r) || num(hint.t) ? setLabel(hint, ex.type) : '';
     nextHtml = `<div class="nextup">${avatar(ex)}<div><small>הבא בתור</small><b><bdi>${esc(ex.name)}</bdi></b>
       <small>סט ${next.j + 1} מתוך ${item.sets.length}${values ? ` ·<span class="ltr">${esc(values)}</span>` : ''}</small></div></div>`;
@@ -1275,7 +1275,8 @@ const actions = {
     back();
   }),
   'add-exercise': () => exercisePicker(ids => {
-    editorData().items.push(...ids.map(newItem));
+    const items = editorData().items;
+    items.push(...ids.map((id, k) => newItem(id, items.length + k)));
     persistEditor();
     closeSheet();
     render();
@@ -1329,7 +1330,7 @@ const actions = {
       ...(items[i].ss ? [{ label: 'הוצא מהסופרסט', run: () => leaveSuperset(items, i) }] : []),
       ...(i > 0 ? [{ label: 'הזז למעלה', run: move(-1) }] : []),
       ...(i < items.length - 1 ? [{ label: 'הזז למטה', run: move(1) }] : []),
-      { label: 'החלף תרגיל', run: () => exercisePicker(([id]) => { items[i] = { ...newItem(id), ss: items[i].ss }; if (!items[i].ss) delete items[i].ss; persistEditor(); closeSheet(); render(); }, false) },
+      { label: 'החלף תרגיל', run: () => exercisePicker(([id]) => { items[i] = { ...newItem(id, i), ss: items[i].ss }; if (!items[i].ss) delete items[i].ss; persistEditor(); closeSheet(); render(); }, false) },
       { label: 'הסר תרגיל', danger: true, run: () => { items.splice(i, 1); done(); } }
     ]);
   },

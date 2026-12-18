@@ -126,7 +126,17 @@ function exerciseHistory(exId, before = Infinity) {
     .filter(h => h.sets.length);
 }
 
-function previousSets(exId, before = Infinity) {
+// הסטים של הפעם הקודמת. pos הוא מקום התרגיל באימון (מ-0): אם התרגיל כבר היה באותו מקום,
+// מקבלים את הפעם האחרונה שהיה שם, כי תרגיל ראשון מרימים בו יותר מאשר באמצע האימון.
+// אם הוא אף פעם לא היה במקום הזה, מקבלים את הפעם האחרונה שבוצע בכלל.
+function previousSets(exId, before = Infinity, pos = null) {
+  if (pos != null) {
+    for (const w of sortedWorkouts()) {
+      const it = w.start < before && w.items[pos];
+      const sets = it && it.ex === exId ? it.sets.filter(s => s.done) : [];
+      if (sets.length) return sets;
+    }
+  }
   const h = exerciseHistory(exId, before)[0];
   return h ? h.sets : [];
 }

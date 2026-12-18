@@ -84,8 +84,8 @@ function screenSnapshot() {
     setsTotal: a.items.reduce((n, i) => n + i.sets.length, 0),
     rest: { end: rest.end, paused: rest.paused, total: rest.total },
     next: nextUp(),
-    items: a.items.map(it => {
-      const ex = getExercise(it.ex), prev = previousSets(it.ex);
+    items: a.items.map((it, i) => {
+      const ex = getExercise(it.ex), prev = previousSets(it.ex, Infinity, i);
       return {
         ex: ex.id, name: ex.name, muscle: MUSCLES[ex.muscle] || '', equip: EQUIPMENT[ex.equipment] || '', type: ex.type,
         ss: it.ss ? letters[it.ss] : '', note: it.note || '', rest: it.rest,

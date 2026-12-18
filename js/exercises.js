@@ -40,6 +40,7 @@ const BUILTIN_EXERCISES = [
   ['row-m', 'Seated Row (Machine)', 'back', 'machine'],
   ['row-tbar', 'T Bar Row', 'back', 'barbell'],
   ['pullover-cable', 'Straight Arm Pulldown (Cable)', 'back', 'cable'],
+  ['pullover-db', 'Pullover (Dumbbell)', 'back', 'dumbbell', 'wr', 'פול אובר'],
   ['back-ext', 'Back Extension', 'back', 'bodyweight', 'bw'],
   ['shrug-db', 'Shrug (Dumbbell)', 'back', 'dumbbell'],
 
