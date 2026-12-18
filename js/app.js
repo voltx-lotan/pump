@@ -221,12 +221,12 @@ function homeView() {
 }
 
 // ---------- לשונית תבניות ----------
-// כרטיס תבנית: שם, שרירים ומספר תרגילים. רשימת התרגילים מקופלת, וגוררים בידית כדי לשנות את הסדר
+// כרטיס תבנית: שם, שרירים ומספר תרגילים. רשימת התרגילים מקופלת, ומחזיקים את הידית שליד השם וגוררים כדי לשנות את הסדר
 function routineCard(r) {
   const open = ui.openRoutines.has(r.id);
   return `<article class="card routine" data-rid="${esc(r.id)}" data-group="${esc(folderOf(r)?.id || '')}">
-    <div class="row"><h2 class="grow">${esc(r.name)}</h2>
-      <button class="iconbtn grip" data-drag aria-label="גרור כדי לשנות את הסדר">${icon('grip')}</button>
+    <div class="row"><button class="iconbtn grip" data-drag aria-label="החזק וגרור כדי לשנות את הסדר">${icon('grip')}</button>
+      <h2 class="grow">${esc(r.name)}</h2>
       <button class="iconbtn" data-act="routine-menu" data-id="${esc(r.id)}" aria-label="אפשרויות לתבנית">${icon('dots')}</button></div>
     <div class="row rsum"><small class="grow">${[routineMuscles(r), plural(r.items.length, 'תרגיל אחד', 'תרגילים')].filter(Boolean).join(' · ')}</small>
       ${r.items.length ? `<button class="exmore" data-act="toggle-routine" data-id="${esc(r.id)}" aria-expanded="${open}">${open ? 'הסתר' : 'הצג תרגילים'}${icon('down')}</button>` : ''}</div>
@@ -1479,9 +1479,11 @@ document.addEventListener('keydown', e => {
 document.addEventListener('focusin', e => { if (e.target.classList.contains('cell')) e.target.select(); });
 
 // ---------- גרירת תבניות לשינוי הסדר ----------
-// גוררים בידית. הכרטיס זז רק בתוך הקבוצה שלו (תיקייה, או ללא תיקייה), והסדר נשמר ב-db.routines
+// מחזיקים את הידית רגע ואז גוררים. נגיעה קצרה או גלילה שעוברת דרכה לא מזיזות כלום.
+// הכרטיס זז רק בתוך הקבוצה שלו (תיקייה, או ללא תיקייה), והסדר נשמר ב-db.routines
 (() => {
-  let d = null;
+  const HOLD = 300, SLOP = 8;
+  let d = null, wait = null;
   const sib = (c, dir) => {
     const s = dir < 0 ? c.previousElementSibling : c.nextElementSibling;
     return s && s.matches('.card.routine') && s.dataset.group === c.dataset.group ? s : null;
@@ -1508,6 +1510,7 @@ document.addEventListener('focusin', e => { if (e.target.classList.contains('cel
     d.raf = requestAnimationFrame(tick);
   }
   function end(e) {
+    if (wait && e.pointerId === wait.id) { clearTimeout(wait.timer); wait = null; }
     if (!d || e.pointerId !== d.id) return;
     const { card, before } = d;
     cancelAnimationFrame(d.raf);
@@ -1526,27 +1529,38 @@ document.addEventListener('focusin', e => { if (e.target.classList.contains('cel
     save();
     render();
   }
-  document.addEventListener('pointerdown', e => {
-    const grip = e.target.closest('[data-drag]');
-    if (!grip || d || e.button > 0) return;
-    const card = grip.closest('.card.routine');
-    if (!card) return;
-    e.preventDefault();
-    try { grip.setPointerCapture(e.pointerId); } catch (_) {}
+  function start(grip, card, id, y) {
+    try { grip.setPointerCapture(id); } catch (_) {}
     const group = card.dataset.group;
-    d = { id: e.pointerId, card, y: e.clientY, grab: e.clientY - card.getBoundingClientRect().top,
+    d = { id, card, y, grab: y - card.getBoundingClientRect().top,
       before: [...document.querySelectorAll('.card.routine')].filter(c => c.dataset.group === group).map(c => c.dataset.rid).join() };
     card.classList.add('dragging');
     document.body.classList.add('reordering');
-    navigator.vibrate?.(8);
+    navigator.vibrate?.(12);
     d.raf = requestAnimationFrame(tick);
+  }
+  document.addEventListener('pointerdown', e => {
+    const grip = e.target.closest('[data-drag]');
+    if (!grip || d || wait || e.button > 0) return;
+    const card = grip.closest('.card.routine');
+    if (!card) return;
+    const id = e.pointerId, y = e.clientY;
+    // עכבר מתחיל מיד, אצבע רק אחרי החזקה
+    if (e.pointerType === 'mouse') { e.preventDefault(); return start(grip, card, id, y); }
+    wait = { id, y, timer: setTimeout(() => { const w = wait; wait = null; if (w && card.isConnected) start(grip, card, id, w.y); }, HOLD) };
   });
   document.addEventListener('pointermove', e => {
+    // האצבע זזה לפני שההחזקה הושלמה: זו גלילה, לא גרירה
+    if (wait && e.pointerId === wait.id) {
+      if (Math.abs(e.clientY - wait.y) > SLOP) { clearTimeout(wait.timer); wait = null; }
+    }
     if (!d || e.pointerId !== d.id) return;
     e.preventDefault();
     d.y = e.clientY;
     place();
   }, { passive: false });
+  // בזמן גרירה הדף לא נגלל מתחת לאצבע
+  document.addEventListener('touchmove', e => { if (d && e.cancelable) e.preventDefault(); }, { passive: false });
   document.addEventListener('pointerup', end);
   document.addEventListener('pointercancel', end);
 })();
