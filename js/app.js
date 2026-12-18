@@ -11,7 +11,8 @@ const ui = {
   exMetric: null,
   exRoot: { q: '', muscle: '' },   // חיפוש בלשונית התרגילים
   progMetric: 'volume', progPeriod: '3m', progEx: null,
-  tip: null
+  tip: null,
+  openRoutines: new Set()   // תבניות שרשימת התרגילים שלהן פתוחה
 };
 
 // ---------- פורמט ----------
@@ -42,6 +43,7 @@ const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   dots: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
+  grip: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/>',
   back: '<path d="m9 5 7 7-7 7"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
   timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>',
@@ -219,13 +221,19 @@ function homeView() {
 }
 
 // ---------- לשונית תבניות ----------
-const routineCard = r => `<article class="card">
+// כרטיס תבנית: שם, שרירים ומספר תרגילים. רשימת התרגילים מקופלת, וגוררים בידית כדי לשנות את הסדר
+function routineCard(r) {
+  const open = ui.openRoutines.has(r.id);
+  return `<article class="card routine" data-rid="${esc(r.id)}" data-group="${esc(folderOf(r)?.id || '')}">
     <div class="row"><h2 class="grow">${esc(r.name)}</h2>
+      <button class="iconbtn grip" data-drag aria-label="גרור כדי לשנות את הסדר">${icon('grip')}</button>
       <button class="iconbtn" data-act="routine-menu" data-id="${esc(r.id)}" aria-label="אפשרויות לתבנית">${icon('dots')}</button></div>
-    <small>${routineMuscles(r)} · ${plural(r.items.length, 'תרגיל אחד', 'תרגילים')}</small>
-    <p class="muted"><bdi>${r.items.map(i => esc(getExercise(i.ex).name)).join(', ')}</bdi></p>
+    <div class="row rsum"><small class="grow">${[routineMuscles(r), plural(r.items.length, 'תרגיל אחד', 'תרגילים')].filter(Boolean).join(' · ')}</small>
+      ${r.items.length ? `<button class="exmore" data-act="toggle-routine" data-id="${esc(r.id)}" aria-expanded="${open}">${open ? 'הסתר' : 'הצג תרגילים'}${icon('down')}</button>` : ''}</div>
+    ${open ? `<ol class="rexlist">${r.items.map(i => `<li><bdi>${esc(getExercise(i.ex).name)}</bdi><span>${plural(i.sets.length, 'סט אחד', 'סטים')}</span></li>`).join('')}</ol>` : ''}
     <button class="btn primary block" data-act="start-routine" data-id="${esc(r.id)}">התחל אימון</button>
   </article>`;
+}
 
 // השרירים העיקריים בתבנית, לפי מספר הסטים
 function routineMuscles(r) {
@@ -1215,6 +1223,11 @@ const actions = {
     ]);
   },
 
+  'toggle-routine': el => {
+    const id = el.dataset.id;
+    if (ui.openRoutines.has(id)) ui.openRoutines.delete(id); else ui.openRoutines.add(id);
+    render();
+  },
   'new-folder': () => promptSheet('תיקייה חדשה', '', 'צור', name => { db.folders.push({ id: uid(), name }); }),
   'toggle-folder': el => {
     const f = db.folders.find(x => x.id === el.dataset.id);
@@ -1464,6 +1477,79 @@ document.addEventListener('keydown', e => {
 });
 
 document.addEventListener('focusin', e => { if (e.target.classList.contains('cell')) e.target.select(); });
+
+// ---------- גרירת תבניות לשינוי הסדר ----------
+// גוררים בידית. הכרטיס זז רק בתוך הקבוצה שלו (תיקייה, או ללא תיקייה), והסדר נשמר ב-db.routines
+(() => {
+  let d = null;
+  const sib = (c, dir) => {
+    const s = dir < 0 ? c.previousElementSibling : c.nextElementSibling;
+    return s && s.matches('.card.routine') && s.dataset.group === c.dataset.group ? s : null;
+  };
+  const center = el => { const b = el.getBoundingClientRect(); return b.top + b.height / 2; };
+  function place() {
+    const c = d.card;
+    c.style.transform = '';
+    const mid = d.y - d.grab + c.offsetHeight / 2;
+    const next = sib(c, 1), prev = sib(c, -1);
+    // מזיזים את השכן ולא את הכרטיס הנגרר, כדי שהאצבע לא תאבד אותו
+    if (next && mid > center(next)) c.before(next);
+    else if (prev && mid < center(prev)) c.after(prev);
+    // הכרטיס נשאר מתחת לאצבע גם אחרי שהחליף מקום
+    c.style.transform = `translateY(${d.y - d.grab - c.getBoundingClientRect().top}px)`;
+  }
+  function tick() {
+    if (!d) return;
+    const edge = 90, dock = $('#dock').offsetHeight || 0;
+    let v = 0;
+    if (d.y < edge) v = -Math.ceil((edge - d.y) / 6);
+    else if (d.y > innerHeight - dock - edge) v = Math.ceil((d.y - (innerHeight - dock - edge)) / 6);
+    if (v) { window.scrollBy(0, v); place(); }
+    d.raf = requestAnimationFrame(tick);
+  }
+  function end(e) {
+    if (!d || e.pointerId !== d.id) return;
+    const { card, before } = d;
+    cancelAnimationFrame(d.raf);
+    d = null;
+    document.body.classList.remove('reordering');
+    card.classList.remove('dragging');
+    card.style.transform = '';
+    const group = card.dataset.group;
+    const ids = [...document.querySelectorAll('.card.routine')].filter(c => c.dataset.group === group).map(c => c.dataset.rid);
+    if (ids.join() === before) return;
+    // התבניות של הקבוצה נשארות באותם מקומות ברשימה הכללית, רק בסדר החדש
+    const slots = [];
+    db.routines.forEach((r, i) => { if (ids.includes(r.id)) slots.push(i); });
+    const byId = Object.fromEntries(db.routines.map(r => [r.id, r]));
+    slots.forEach((at, k) => { db.routines[at] = byId[ids[k]]; });
+    save();
+    render();
+  }
+  document.addEventListener('pointerdown', e => {
+    const grip = e.target.closest('[data-drag]');
+    if (!grip || d || e.button > 0) return;
+    const card = grip.closest('.card.routine');
+    if (!card) return;
+    e.preventDefault();
+    try { grip.setPointerCapture(e.pointerId); } catch (_) {}
+    const group = card.dataset.group;
+    d = { id: e.pointerId, card, y: e.clientY, grab: e.clientY - card.getBoundingClientRect().top,
+      before: [...document.querySelectorAll('.card.routine')].filter(c => c.dataset.group === group).map(c => c.dataset.rid).join() };
+    card.classList.add('dragging');
+    document.body.classList.add('reordering');
+    navigator.vibrate?.(8);
+    d.raf = requestAnimationFrame(tick);
+  });
+  document.addEventListener('pointermove', e => {
+    if (!d || e.pointerId !== d.id) return;
+    e.preventDefault();
+    d.y = e.clientY;
+    place();
+  }, { passive: false });
+  document.addEventListener('pointerup', end);
+  document.addEventListener('pointercancel', end);
+})();
 
 // ---------- הפעלה ----------
 autoBackup();

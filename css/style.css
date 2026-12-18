@@ -284,3 +284,17 @@ label .search { margin-top: 4px; color: var(--text); }
 
 /* קוד החיבור למסך */
 .code-input { width: 100%; letter-spacing: 6px; text-align: center; font-size: 22px; }
+
+/* כרטיסי תבניות: סיכום קצר, רשימה מקופלת וגרירה לשינוי הסדר */
+.routine .grip { color: var(--muted); cursor: grab; touch-action: none; }
+.routine .rsum { margin-top: 2px; min-height: 36px; }
+.exmore { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-size: 13px; font-weight: 600; min-height: 36px; padding-inline-start: 8px; flex: none; }
+.exmore .icon { width: 16px; height: 16px; transition: transform .15s; }
+.exmore[aria-expanded="true"] .icon { transform: rotate(180deg); }
+.rexlist { list-style: none; margin: 4px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.rexlist li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 14px; line-height: 20px; border-bottom: 1px solid var(--line); }
+.rexlist li:last-child { border-bottom: 0; }
+.rexlist li span { color: var(--muted); font-size: 12px; flex: none; }
+.card.dragging { position: relative; z-index: 6; box-shadow: 0 16px 40px rgba(0,0,0,.55), 0 0 0 2px var(--accent); }
+.card.dragging .grip { cursor: grabbing; }
+body.reordering { -webkit-user-select: none; user-select: none; cursor: grabbing; }
