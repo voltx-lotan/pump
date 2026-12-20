@@ -173,3 +173,7 @@ body.display b, body.display strong, .dclock, .dcode b { font-variant-numeric: t
 .pair p { margin-top: 8px; font-size: 19px; line-height: 1.5; }
 
 @media (prefers-reduced-motion: reduce) { .hero .beat { animation: none; } }
+
+/* עדכון זמין (רק במסך מלא, כשאי אפשר לטעון מחדש לבד) */
+.dupd { background: var(--accent); color: #fff; }
+.dupd[hidden] { display: none; }

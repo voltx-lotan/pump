@@ -17,6 +17,17 @@ const athletes = new Map();
 let code = localStorage.getItem(CODE_KEY) || localStorage.getItem('voltx.display.code'), relay;
 const lastSent = new Map();
 
+// אחרי טעינה מחדש בגלל עדכון: מחזירים את המתאמנים שהיו על המסך, עד שהטלפון ישלח שוב (כל 5 שניות)
+const SNAP_KEY = 'pump.display.snap';
+try {
+  const snap = JSON.parse(sessionStorage.getItem(SNAP_KEY) || 'null');
+  sessionStorage.removeItem(SNAP_KEY);
+  if (snap && Date.now() - snap.at < 20000) {
+    for (const [id, a] of snap.list) athletes.set(id, { ...a, seen: Date.now() });
+    for (const [id, t] of snap.sent) lastSent.set(id, t);
+  }
+} catch (_) {}
+
 function newCode() {
   code = String(Math.floor(100000 + Math.random() * 900000));
   localStorage.setItem(CODE_KEY, code);
@@ -251,6 +262,31 @@ async function keepAwake() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
 keepAwake();
+
+// עדכון לבד: כשעולה גרסה חדשה לאתר, המסך טוען את עצמו מחדש בלי לאבד את החיבור והאימון.
+// במסך מלא (מהכפתור) טעינה מחדש הייתה יוצאת ממנו, ולכן שם מציגים כפתור "עדכון זמין".
+let loadedVersion = null;
+async function checkUpdate() {
+  try {
+    const res = await fetch('sw.js', { cache: 'no-store' });
+    const v = res.ok && (await res.text()).match(/CACHE\s*=\s*'([^']+)'/)?.[1];
+    if (!v) return;
+    if (!loadedVersion) { loadedVersion = v; return; }
+    if (v === loadedVersion) return;
+    if (document.fullscreenElement) { $('#update').hidden = false; return; }
+    reloadNow();
+  } catch (_) {}
+}
+function reloadNow() {
+  try {
+    sessionStorage.setItem(SNAP_KEY, JSON.stringify({ at: Date.now(), list: [...athletes], sent: [...lastSent] }));
+  } catch (_) {}
+  location.reload();
+}
+$('#update').addEventListener('click', reloadNow);
+checkUpdate();
+setInterval(checkUpdate, 90000);
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && !$('#update').hidden) reloadNow(); });
 
 if (localStorage.getItem(VIDEO_KEY)) showVideo(localStorage.getItem(VIDEO_KEY), !!localStorage.getItem(VIDEO_HIDDEN_KEY));
 else setVideoHidden(true);
