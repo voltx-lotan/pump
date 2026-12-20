@@ -837,7 +837,7 @@ function settingsView() {
     <div class="card"><div class="setting"><h2 class="grow">זמן מנוחה ברירת מחדל</h2><b id="restValue" class="ltr">${restText(s.rest)}</b></div>
       <input class="slider" type="range" min="0" max="${REST_OPTIONS.length - 1}" step="1" value="${restIndex()}" style="--p:${restIndex() / (REST_OPTIONS.length - 1) * 100}%" data-rest-slider aria-label="זמן מנוחה ברירת מחדל"></div>
     <div class="card">${toggle('awake', 'מסך דולק בזמן אימון')}
-      ${toggle('sound', 'צליל בסוף מנוחה')}
+      ${toggle('sound', 'צליל בסוף מנוחה')}<small>כשמחוברים למסך חדר הכושר, הצליל יוצא מהמסך ולא מהטלפון.</small>
       ${toggle('vibrate', 'רטט בסוף מנוחה')}<small>רטט לא נתמך באייפון.</small></div>
     <div class="card"><h2>גיבוי</h2>
       <p class="muted">הנתונים נשמרים רק במכשיר הזה. פעם בשבוע נשמר בו עותק אוטומטי, ותופיע תזכורת לשמור קובץ מחוץ לאפליקציה (למשל ב"קבצים"). הקובץ מאפשר גם לעבור לטלפון אחר.</p>
@@ -1153,7 +1153,8 @@ function restDone() {
   stopRest();
   toast('המנוחה נגמרה – לסט הבא!');
   if (db.settings.vibrate) navigator.vibrate?.([200, 100, 200]);
-  if (db.settings.sound && audio) {
+  // כשהטלפון מחובר למסך חדר הכושר, הצליל יוצא מהמסך (שמשמיע גם כשיוצאים מהאפליקציה)
+  if (db.settings.sound && audio && window.screenLink?.status !== 'on') {
     [0, 0.22, 0.44].forEach(at => {
       const osc = audio.createOscillator(), gain = audio.createGain();
       osc.frequency.value = 880;

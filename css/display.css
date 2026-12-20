@@ -177,3 +177,11 @@ body.display b, body.display strong, .dclock, .dcode b { font-variant-numeric: t
 /* עדכון זמין (רק במסך מלא, כשאי אפשר לטעון מחדש לבד) */
 .dupd { background: var(--accent); color: #fff; }
 .dupd[hidden] { display: none; }
+
+/* צליל */
+.dsound { display: inline-flex; gap: 8px; align-items: center; }
+.dsound select.btn { appearance: none; -webkit-appearance: none; color: inherit; border: 0; font: inherit; font-size: 15px; cursor: pointer; }
+/* במסך מלא הכפתורים מוסתרים עד מעבר עכבר, אבל בקשת הלחיצה לצליל נשארת גלויה */
+:root:fullscreen .dsound { opacity: 0; transition: opacity .2s; }
+:root:fullscreen .dbar:hover .dsound, :root:fullscreen body.sound-locked .dsound { opacity: 1; }
+:root:fullscreen body.sound-locked .dsound select { display: none; }

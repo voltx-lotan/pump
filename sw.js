@@ -4,7 +4,7 @@ const CACHE = 'pump-v18';
 const ART = 'pump-art-v1';
 importScripts('js/art.js');
 const FILES = ['./', 'index.html', 'css/style.css', 'css/glass.css', 'js/exercises.js', 'js/art.js', 'js/core.js', 'js/app.js', 'js/relay.js', 'js/screen.js', 'js/glass.js',
-  'display.html', 'display.webmanifest', 'js/display.js', 'css/display.css',
+  'display.html', 'display.webmanifest', 'js/display.js', 'js/sound.js', 'css/display.css',
   'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 
 self.addEventListener('install', e => {

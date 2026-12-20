@@ -273,7 +273,9 @@ async function checkUpdate() {
     if (!v) return;
     if (!loadedVersion) { loadedVersion = v; return; }
     if (v === loadedVersion) return;
-    if (document.fullscreenElement) { $('#update').hidden = false; return; }
+    // טעינה מחדש באמצע אימון הייתה מכבה את הצליל עד הלחיצה הבאה, ולכן אז רק מציגים כפתור עדכון
+    const midWorkout = actx?.state === 'running' && [...athletes.values()].some(a => a.state?.active);
+    if (document.fullscreenElement || midWorkout) { $('#update').hidden = false; return; }
     reloadNow();
   } catch (_) {}
 }
@@ -286,7 +288,66 @@ function reloadNow() {
 $('#update').addEventListener('click', reloadNow);
 checkUpdate();
 setInterval(checkUpdate, 90000);
-document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && !$('#update').hidden) reloadNow(); });
+document.addEventListener('fullscreenchange', () => {
+  const midWorkout = actx?.state === 'running' && [...athletes.values()].some(a => a.state?.active);
+  if (!document.fullscreenElement && !$('#update').hidden && !midWorkout) reloadNow();
+});
+
+// ---------- צליל סוף מנוחה ----------
+// הצליל יוצא מהמחשב של המסך (ולא מהטלפון, שלא משמיע כשיוצאים מהאפליקציה).
+// הדפדפן מרשה צליל רק אחרי לחיצה אחת בדף, ולכן עד אז הכפתור "צליל" מבקש לחיצה.
+const SOUND_KEY = 'pump.display.sound', STYLE_KEY = 'pump.display.soundStyle';
+let actx = null;
+const soundOn = () => localStorage.getItem(SOUND_KEY) !== 'off';
+const soundStyle = () => (PumpSound.STYLES[localStorage.getItem(STYLE_KEY)] ? localStorage.getItem(STYLE_KEY) : 'pulse');
+function audioCtx() {
+  if (!actx) try { actx = new (window.AudioContext || window.webkitAudioContext)(); actx.onstatechange = showSound; } catch (_) {}
+  return actx;
+}
+function unlockAudio() {
+  const c = audioCtx();
+  if (c && c.state !== 'running') c.resume().then(showSound, () => {});
+}
+function showSound() {
+  const btn = $('#soundBtn'), locked = soundOn() && actx?.state !== 'running';
+  btn.textContent = !soundOn() ? '🔇 צליל כבוי' : locked ? '🔈 לחץ להפעלת צליל' : '🔊 צליל';
+  btn.classList.toggle('primary', locked);
+  btn.setAttribute('aria-pressed', soundOn());
+  document.body.classList.toggle('sound-locked', locked);
+}
+$('#soundStyle').innerHTML = Object.entries(PumpSound.STYLES).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('');
+$('#soundStyle').value = soundStyle();
+$('#soundStyle').addEventListener('change', e => {
+  localStorage.setItem(STYLE_KEY, e.target.value);
+  unlockAudio();
+  if (actx) actx.resume().then(() => PumpSound.demo(actx, soundStyle())).catch(() => {});
+});
+$('#soundBtn').addEventListener('click', () => {
+  const locked = soundOn() && actx?.state !== 'running';
+  if (!locked) localStorage.setItem(SOUND_KEY, soundOn() ? 'off' : 'on');
+  unlockAudio();
+  showSound();
+});
+// כל לחיצה או מקש בדף פותחים את הצליל
+for (const ev of ['pointerdown', 'keydown', 'touchstart']) document.addEventListener(ev, unlockAudio, { capture: true, passive: true });
+audioCtx();
+unlockAudio(); // בדפדפן שכבר אישר צליל לאתר הזה, זה עובד גם בלי לחיצה
+showSound();
+
+// טיימר צליל לכל מתאמן. בודקים כמה פעמים בשנייה, והצלילים עצמם מתוזמנים מראש בדיוק לשנייה
+const cues = new Map();
+function soundTick() {
+  for (const [id, cue] of cues) if (!athletes.has(id)) { cue.cancel(); cues.delete(id); }
+  for (const [id, a] of athletes) {
+    if (!cues.has(id)) cues.set(id, new PumpSound.RestCue(() => actx, soundStyle));
+    const r = a.state?.active && a.state.rest;
+    const live = Date.now() - a.seen < 30000;
+    // זמן הסיום לפי שעון הטלפון, מתורגם לשעון של המחשב
+    const end = soundOn() && live && r && r.end && !r.paused ? r.end - (a.skew || 0) : 0;
+    cues.get(id).update(end, r?.total || 0);
+  }
+}
+setInterval(soundTick, 200);
 
 if (localStorage.getItem(VIDEO_KEY)) showVideo(localStorage.getItem(VIDEO_KEY), !!localStorage.getItem(VIDEO_HIDDEN_KEY));
 else setVideoHidden(true);
