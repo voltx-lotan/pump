@@ -83,12 +83,38 @@ function nowFigure(item) {
   return svg ? `<div class="demo">${svg}</div>` : '';
 }
 
+// תמונה קטנה ברשימת התרגילים. תרגיל מותאם אישית: האות הראשונה
+function thumb(item) {
+  const known = BUILTIN_EXERCISES.find(e => e.id === item.ex);
+  const fig = known && exerciseFigure(known);
+  return fig ? `<span class="thumb">${fig}</span>` : `<span class="thumb blank">${esc(String(item.name || '?').trim().charAt(0).toUpperCase())}</span>`;
+}
+
+// משקל וחזרות כמספרים גדולים, כל אחד עם הכותרת שלו
+function bigNums(set, type) {
+  const block = (label, value, unit = '') =>
+    `<div class="num"><small>${label}</small><b class="ltr">${esc(value)}</b>${unit ? `<i>${unit}</i>` : ''}</div>`;
+  if (type === 'time') return block('זמן', set.t ? fmtClock(num(set.t)) : '—');
+  if (type === 'bw') return block('חזרות', set.r ? String(num(set.r)) : '—');
+  return block('משקל', set.w ? fmtNum(num(set.w)) : '—', 'ק"ג') + '<div class="x" aria-hidden="true">×</div>' + block('חזרות', set.r ? String(num(set.r)) : '—');
+}
+
+function setBars(item, j) {
+  return `<div class="segs">${item.sets.map((x, k) => `<i class="${x.done ? 'done' : ''} ${k === j ? 'cur' : ''}"></i>`).join('')}</div>`;
+}
+
+function progRing(done, total) {
+  const r = 62, c = 2 * Math.PI * r, f = total ? Math.min(1, done / total) : 0;
+  return `<div class="pring"><svg viewBox="0 0 150 150" aria-hidden="true"><circle class="track" cx="75" cy="75" r="${r}"/>
+    <circle class="fill" cx="75" cy="75" r="${r}" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - f)}"/></svg><b class="ltr">${Math.round(f * 100)}%</b></div>`;
+}
+
 function athleteHtml(a) {
   const s = a.state, now = Date.now() + a.skew;
   const stale = Date.now() - a.seen > 30000;
-  const head = `<header class="athead"><b>${esc(s.user)}</b>${s.active ? `<span>${esc(s.name)}</span>` : ''}
-    ${stale ? '<span class="lost">הטלפון התנתק</span>' : '<span class="live" title="מחובר"></span>'}</header>`;
-  if (!s.active) return `<section class="ath idle">${head}<div class="wait">מחובר – מחכה לתחילת אימון</div></section>`;
+  const status = stale ? '<span class="lost">הטלפון התנתק</span>' : '<span class="live" title="מחובר"></span>';
+  if (!s.active) return `<section class="ath idle"><header class="athead"><div class="who"><b>${esc(s.user)}</b></div>${status}</header>
+    <div class="wait">מחובר, מחכה לתחילת אימון</div></section>`;
 
   const restLeft = s.rest.paused ? s.rest.paused / 1000 : s.rest.end ? (s.rest.end - now) / 1000 : 0;
   const resting = restLeft > 0;
@@ -98,36 +124,58 @@ function athleteHtml(a) {
   const go = a.go && Date.now() - a.go < 5000;
 
   const n = s.next, item = n ? s.items[n.i] : null, set = item?.sets[n.j];
-  const nextLine = item ? `<b><bdi>${esc(item.name)}</bdi></b> · סט ${n.j + 1} מתוך ${item.sets.length}${setText(set, item.type) ? ` · <span class="ltr">${esc(setText(set, item.type))}</span>` : ''}` : 'כל הסטים הושלמו 💪';
+  const nextLine = item ? `<b><bdi>${esc(item.name)}</bdi></b><span>סט ${n.j + 1} מתוך ${item.sets.length}${setText(set, item.type) ? ` · <span class="ltr">${esc(setText(set, item.type))}</span>` : ''}</span>` : '<b>כל הסטים הושלמו</b>';
+
+  const head = `<header class="athead">
+      <div class="who"><b>${esc(s.user)}</b><small>אימון <bdi>${esc(s.name)}</bdi></small></div>
+      <div class="stats">
+        <div class="st"><small>זמן אימון</small><b class="ltr">${fmtClock((now - s.start) / 1000)}</b></div>
+        <div class="st"><small>סטים</small><b class="ltr">${s.setsDone}/${s.setsTotal}</b></div>
+        <div class="st"><small>נפח</small><b><span class="ltr">${fmtNum(s.volume)}</span><i>ק"ג</i></b></div>
+      </div>
+      ${status}
+    </header>`;
 
   const main = resting
-    ? `<div class="restbig">${ring(restLeft, s.rest.total)}<div><small>${s.rest.paused ? 'מושהה' : 'מנוחה'}</small><strong class="ltr">${fmtClock(Math.ceil(restLeft))}</strong></div></div>
-       <div class="nextline"><small>הבא בתור</small>${nextLine}</div>`
+    ? `<article class="hero rest">
+        <div class="label">${s.rest.paused ? 'מנוחה מושהית' : 'מנוחה'}</div>
+        <div class="restbig">${ring(restLeft, s.rest.total)}<div><small>${s.rest.paused ? 'מושהה' : 'נשאר'}</small><strong class="ltr">${fmtClock(Math.ceil(restLeft))}</strong></div></div>
+        <div class="nextline"><small>הבא בתור</small>${nextLine}</div>
+      </article>`
     : item
-      ? `<div class="now ${go ? 'go' : ''}">
-          <small>${go ? 'לסט הבא!' : 'עכשיו'}${item.ss ? ` · סופרסט ${esc(item.ss)}` : ''}</small>
+      ? `<article class="hero ${go ? 'go' : ''}">
+          <div class="label"><span class="beat"></span>${go ? 'לסט הבא!' : 'עכשיו'}${item.ss ? ` · סופרסט ${esc(item.ss)}` : ''}</div>
+          <h2><bdi>${esc(item.name)}</bdi></h2>
           ${nowFigure(item)}
-          <h2>${esc(item.name)}</h2>
-          <div class="setinfo">סט ${n.j + 1} מתוך ${item.sets.length}${typeLabel[set.type] ? ` · ${typeLabel[set.type]}` : ''}</div>
-          <div class="target ltr">${esc(setText(set, item.type)) || '—'}</div>
-          ${set.prev ? `<div class="prevline">פעם קודמת: <span class="ltr">${esc(set.prev)}</span></div>` : ''}
-          ${item.note ? `<div class="prevline">הערה: ${esc(item.note)}</div>` : ''}
-        </div>`
-      : '<div class="now"><h2>כל הסטים הושלמו 💪</h2><div class="setinfo">אפשר לסיים את האימון בטלפון</div></div>';
+          <div class="sets">${setBars(item, n.j)}<span>סט <b>${n.j + 1}</b> מתוך <b>${item.sets.length}</b></span>${typeLabel[set.type] ? `<em class="tl">${typeLabel[set.type]}</em>` : ''}</div>
+          <div class="nums">${bigNums(set, item.type)}</div>
+          <div class="chips">
+            ${set.prev ? `<span class="chip">פעם קודמת · <b class="ltr">${esc(set.prev)}</b></span>` : ''}
+            ${item.note ? `<span class="chip note">הערה: ${esc(item.note)}</span>` : ''}
+          </div>
+        </article>`
+      : `<article class="hero done"><div class="label">סיום</div><h2>כל הסטים הושלמו 💪</h2><p class="sub">אפשר לסיים את האימון בטלפון</p></article>`;
 
-  const list = s.items.map((it, i) => `<li class="${n?.i === i ? 'cur' : ''} ${it.sets.length && it.sets.every(x => x.done) ? 'fin' : ''}">
-      <span class="exn">${it.ss ? `<i class="ssb">${esc(it.ss)}</i>` : ''}${esc(it.name)}</span>
-      <span class="pills">${it.sets.map((x, j) => `<i class="pill ${x.done ? 'done' : ''} ${n?.i === i && n?.j === j ? 'cur' : ''}" title="${esc(setText(x, it.type))}">${x.done ? '✓' : j + 1}</i>`).join('')}</span>
-    </li>`).join('');
+  const list = s.items.map((it, i) => {
+    const fin = it.sets.length && it.sets.every(x => x.done), cur = n?.i === i;
+    const tag = cur ? 'עכשיו' : fin ? 'הושלם' : n && i === n.i + 1 ? 'הבא' : '';
+    return `<li class="${cur ? 'cur' : ''} ${fin ? 'fin' : ''}">
+      ${thumb(it)}
+      <div class="exi">
+        <span class="exn">${it.ss ? `<i class="ssb">${esc(it.ss)}</i>` : ''}${esc(it.name)}</span>
+        <span class="exm"><span>${tag}</span><span class="pills">${it.sets.map((x, j) => `<i class="pill ${x.done ? 'done' : ''} ${cur && n?.j === j ? 'cur' : ''}" title="${esc(setText(x, it.type))}"></i>`).join('')}</span></span>
+      </div>
+    </li>`;
+  }).join('');
 
   return `<section class="ath ${stale ? 'stale' : ''}">${head}
-    <div class="astats">
-      <span>זמן <b class="ltr">${fmtClock((now - s.start) / 1000)}</b></span>
-      <span>סטים <b class="ltr">${s.setsDone} / ${s.setsTotal}</b></span>
-      <span>נפח <b class="ltr">${fmtNum(s.volume)}</b> ק"ג</span>
+    <div class="abody">
+      ${main}
+      <aside class="aside">
+        <div class="prog">${progRing(s.setsDone, s.setsTotal)}<div><b>${s.items.length} תרגילים</b><small>${s.setsTotal} סטים באימון<br>${s.setsDone} הושלמו</small></div></div>
+        <div class="plan"><h3>סדר האימון</h3><ol class="exs">${list}</ol></div>
+      </aside>
     </div>
-    ${main}
-    <ol class="exs">${list}</ol>
   </section>`;
 }
 
@@ -150,6 +198,11 @@ function render() {
   const video = !$('#video').hidden;
   $('#dmain').className = video ? 'with-video n' + Math.min(list.length || 1, 3) : '';
   $('#dclock').textContent = new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+  // הרשימה נבנית מחדש בכל רינדור: שומרים את התרגיל הנוכחי באמצע החלון שלה
+  for (const ol of document.querySelectorAll('.exs')) {
+    const cur = ol.querySelector('li.cur');
+    if (cur) ol.scrollTop = cur.offsetTop - (ol.clientHeight - cur.offsetHeight) / 2;
+  }
 }
 setInterval(render, 500);
 
