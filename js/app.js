@@ -48,6 +48,10 @@ const ICONS = {
   down: '<path d="m6 9 6 6 6-6"/>',
   timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>',
   tv: '<rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  cast: '<rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4M10.2 7.8v5.4l4.6-2.7z"/>',
+  pause: '<path d="M8.5 5.5v13M15.5 5.5v13"/>',
+  star: '<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1.1 5.9-5.3-2.9-5.3 2.9 1.1-5.9L3.5 9.7l5.9-.8z"/>',
+  sliders: '<path d="M4 8h8M18 8h2M4 16h2M12 16h8"/><circle cx="15" cy="8" r="2.5"/><circle cx="9" cy="16" r="2.5"/>',
   calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   play: '<path d="M8 5.5v13l10.5-6.5z"/>',
   list: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M9 10h6M9 14h6M9 18h3"/>',
@@ -205,6 +209,8 @@ function homeView() {
     ${db.active
       ? `<button class="btn primary block big" data-act="resume">${icon('play')} המשך אימון</button>`
       : `<button class="btn primary block big" data-act="start-menu">${icon('play')} התחל אימון</button>`}
+    <button class="castopen" data-act="cast-open"><span class="casticon">${icon('cast')}</span>
+      <span class="grow"><b>יוטיוב למסך</b><small>בחר סרטון ושדר לחדר הכושר</small></span>${chevron}</button>
     ${backupDue() ? `<div class="card"><h2>הגיע זמן הגיבוי השבועי</h2>
       <p class="muted">שמור קובץ מחוץ לאפליקציה, כדי שהאימונים לא יאבדו.</p>
       <button class="btn primary block" data-act="export">שמור גיבוי</button></div>` : ''}

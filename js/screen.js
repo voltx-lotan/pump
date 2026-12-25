@@ -42,6 +42,7 @@ function screenConnect() {
       const fresh = Date.now() - link.seen > 15000;
       link.seen = Date.now();
       checkLink();
+      link.onScreen?.(msg); // מה מתנגן במסך (cast.js)
       if (fresh) screenSend(true);
     }
   });
@@ -113,19 +114,6 @@ function screenSend(now = false) {
 saveListeners.push(() => screenSend());
 setInterval(() => screenSend(true), 5000);
 
-function sendVideo(url) {
-  if (!youtubeId(url)) return toast('זה לא קישור יוטיוב');
-  if (link.status !== 'on') return toast('המסך לא מחובר');
-  link.relay.send({ type: 'video', url, id: deviceId() });
-  toast('הסרטון נשלח למסך');
-}
-
-// מזהה סרטון מכל צורות הקישור הנפוצות (watch, youtu.be, shorts, live, embed)
-function youtubeId(url) {
-  const m = String(url).match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/|embed\/))([\w-]{11})/);
-  return m ? m[1] : null;
-}
-
 // אייפון שפתח את הקישור ב-Safari ולא מהאפליקציה שבמסך הבית
 const iosBrowser = () => /iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone;
 
@@ -141,14 +129,13 @@ function screenSheet() {
       <div class="row" style="margin-top:12px"><span class="screen-dot"></span><span id="screenStatus"></span></div>
       <button class="btn primary block" data-act="screen-connect">התחבר</button>
       ${s.screenCode ? '<button class="btn block danger" data-act="screen-off">נתק</button>' : ''}
-      <label>סרטון יוטיוב למסך<input id="screenVideo" class="search ltr" type="url" placeholder="https://youtube.com/..."></label>
-      <button class="btn block" data-act="screen-video">${icon('play')} הצג במסך</button>`
+      ${s.screenCode ? `<button class="btn block" data-act="cast-open">${icon('cast')} יוטיוב למסך</button>` : ''}`
   });
   setLinkStatus(link.status);
 }
 
 Object.assign(actions, {
-  'screen-open': () => screenSheet(),
+  'screen-settings': () => screenSheet(),
   'screen-connect': () => {
     const code = document.getElementById('screenCode').value.replace(/\D/g, '');
     if (code.length !== 6) return toast('הקוד צריך להיות 6 ספרות');
@@ -166,8 +153,7 @@ Object.assign(actions, {
     // מציג את כפתור "נתק" ואת מצב החיבור
     screenSheet();
   },
-  'screen-off': () => { screenDisconnect(); closeSheet(); toast('נותק מהמסך'); },
-  'screen-video': () => sendVideo(document.getElementById('screenVideo').value.trim())
+  'screen-off': () => { screenDisconnect(); closeSheet(); toast('נותק מהמסך'); }
 });
 
 // מתחברים אוטומטית לקוד ששמור, ומחדשים את החיבור כשחוזרים לאפליקציה (המסך של הטלפון כבה)

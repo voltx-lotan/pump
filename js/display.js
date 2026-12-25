@@ -41,7 +41,12 @@ function setStatus(text, ok) {
 
 function receive(msg) {
   if (!msg || typeof msg !== 'object' || !msg.id) return;
-  if (msg.type === 'video') return showVideo(msg.url);
+  if (msg.type === 'video') {
+    // הטלפון שולח שוב עד שהוא מקבל אישור. בקשה שכבר טופלה רק מאשרים
+    if (msg.req && msg.req === video.req) return sayHello();
+    return showVideo(msg.url, { req: msg.req || '' });
+  }
+  if (msg.type === 'vctl') return videoCommand(msg);
   // הודעה ישנה שהגיעה באיחור מהשרת השני
   if (msg.now <= lastSent.get(msg.id)) return;
   lastSent.set(msg.id, msg.now);
@@ -50,7 +55,7 @@ function receive(msg) {
   const prev = athletes.get(msg.id);
   athletes.set(msg.id, { ...prev, state: msg, seen: Date.now(), skew: (msg.now || Date.now()) - Date.now() });
   // טלפון חדש: עונים מיד, כדי שיראה "מחובר"
-  if (!prev) relay.send({ type: 'screen' });
+  if (!prev) sayHello();
   render();
 }
 
@@ -61,7 +66,7 @@ function startLink() {
     code, listen: 'up', send: 'down', onMessage: receive,
     onState: open => setStatus(open ? 'מוכן' : 'אין אינטרנט – מנסה שוב', open)
   });
-  setInterval(() => relay.send({ type: 'screen' }), 4000);
+  setInterval(sayHello, 4000);
   // טלפון שנעלם בלי להיפרד: אולי השרת הפסיק להעביר הודעות. בונים את החיבור מחדש, לכל היותר פעם ב-20 שניות.
   let healed = Date.now();
   setInterval(() => {
@@ -219,38 +224,189 @@ setInterval(render, 500);
 
 
 // ---------- יוטיוב ----------
-function youtubeEmbed(url) {
-  const m = String(url).match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/|embed\/))([\w-]{11})/);
-  const list = String(url).match(/[?&]list=([\w-]+)/);
-  if (!m && !list) return null;
-  const params = 'autoplay=1&rel=0&playsinline=1' + (list ? `&list=${list[1]}` : '');
-  return m ? `https://www.youtube-nocookie.com/embed/${m[1]}?${params}` : `https://www.youtube-nocookie.com/embed/videoseries?${params}`;
+// הסרטון רץ בנגן הרשמי של יוטיוב, כדי שהטלפון יוכל לשלוט בו ולדעת אם הוא באמת מתנגן
+const VOL_KEY = 'pump.display.videoVol';
+const savedVol = localStorage.getItem(VOL_KEY);
+const video = {
+  ref: null, title: '', state: 'off', err: 0, req: '',
+  muted: false,      // הדפדפן מרשה קול רק אחרי לחיצה אחת בדף, ועד אז הסרטון רץ מושתק
+  hidden: true, player: null, ready: false, gen: 0, duck: false,
+  vol: savedVol === null ? 100 : Math.min(100, num(savedVol))
+};
+const VIDEO_ERRORS = {
+  100: 'הסרטון נמחק או פרטי',
+  101: 'בעל הסרטון לא מרשה להציג אותו מחוץ ליוטיוב',
+  150: 'בעל הסרטון לא מרשה להציג אותו מחוץ ליוטיוב'
+};
+
+let ytApi = null;
+function loadYT() {
+  if (window.YT?.Player) return Promise.resolve(window.YT);
+  ytApi ||= new Promise((resolve, reject) => {
+    window.onYouTubeIframeAPIReady = () => resolve(window.YT);
+    const s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    s.onerror = reject;
+    document.head.append(s);
+    setTimeout(reject, 10000);
+  }).catch(e => { ytApi = null; throw e; });
+  return ytApi;
 }
 
-function showVideo(url, hidden = false) {
-  const src = youtubeEmbed(url);
-  if (!src) return;
-  localStorage.setItem(VIDEO_KEY, url);
-  $('#video').innerHTML = `<iframe src="${esc(src)}" title="סרטון יוטיוב" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
+// מה מתנגן, בשביל הטלפון
+function videoReport() {
+  const p = video.ready ? video.player : null;
+  return {
+    id: video.ref?.id || '', list: video.ref?.list || '', title: video.title, req: video.req,
+    state: video.hidden ? 'off' : video.state, err: video.err, muted: video.muted, vol: video.vol,
+    t: Math.round(p?.getCurrentTime?.() || 0), d: Math.round(p?.getDuration?.() || 0)
+  };
+}
+const sayHello = () => relay?.send({ type: 'screen', video: videoReport() });
+
+function setVideoState(state) {
+  if (video.state === state) return;
+  video.state = state;
+  sayHello();
+}
+
+function videoNote() {
+  const el = $('#vnote');
+  if (!el) return;
+  el.innerHTML = video.err ? `<b>${VIDEO_ERRORS[video.err] || 'הסרטון לא נטען'}</b><span>בחר סרטון אחר בטלפון</span>`
+    : video.muted ? '<b>🔈 לחץ כאן כדי לשמוע</b>' : '';
+  el.className = video.err ? 'err' : video.muted ? 'mute' : '';
+}
+
+function dropPlayer() {
+  video.gen++;
+  try { video.player?.destroy(); } catch (_) {}
+  video.player = null;
+  video.ready = false;
+  $('#video').innerHTML = '';
+}
+
+function applyVolume() {
+  if (video.ready) video.player.setVolume(Math.round(video.vol * (video.duck ? 0.2 : 1)));
+}
+
+const canSound = () => actx?.state === 'running' || !!navigator.userActivation?.hasBeenActive;
+function playMuted() {
+  video.muted = true;
+  video.player.mute();
+  video.player.playVideo();
+  videoNote();
+  sayHello();
+}
+function unmuteVideo() {
+  if (!video.muted || !video.ready) return;
+  video.muted = false;
+  video.player.unMute();
+  applyVolume();
+  if (!video.hidden) video.player.playVideo();
+  videoNote();
+  sayHello();
+}
+
+async function buildPlayer() {
+  dropPlayer();
+  const gen = video.gen, { id, list } = video.ref;
+  Object.assign(video, { state: 'load', err: 0, muted: false, title: '' });
+  $('#video').innerHTML = '<div id="ytp"></div><div id="vnote"></div>';
+  sayHello();
+  let YT = null;
+  try { YT = await loadYT(); } catch (_) {}
+  if (gen !== video.gen) return;
+  if (!YT) {
+    // בלי הנגן הרשמי: מציגים את הסרטון בלי שליטה מהטלפון
+    const src = `https://www.youtube-nocookie.com/embed/${id || 'videoseries'}?autoplay=1&rel=0&playsinline=1${list ? `&list=${list}` : ''}`;
+    $('#ytp').outerHTML = `<iframe src="${esc(src)}" title="סרטון יוטיוב" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
+    return setVideoState('play');
+  }
+  const mine = f => e => { if (gen === video.gen) f(e); };
+  video.player = new YT.Player('ytp', {
+    host: 'https://www.youtube-nocookie.com', width: '100%', height: '100%',
+    ...(id ? { videoId: id } : {}),
+    playerVars: { autoplay: 1, rel: 0, playsinline: 1, origin: location.origin, ...(list ? { listType: 'playlist', list } : {}) },
+    events: {
+      onReady: mine(() => {
+        video.ready = true;
+        applyVolume();
+        if (video.hidden) return video.player.pauseVideo();
+        if (canSound()) { video.player.unMute(); video.player.playVideo(); } else playMuted();
+      }),
+      onAutoplayBlocked: mine(() => { if (video.ready && !video.hidden) playMuted(); }),
+      onStateChange: mine(e => {
+        // סרטון שהוסתר לא ממשיך לנגן ברקע
+        if (video.hidden) { if (e.data === 1) video.player.pauseVideo(); return; }
+        const title = video.player.getVideoData?.()?.title || '';
+        const renamed = title && title !== video.title;
+        if (title) video.title = title;
+        if (e.data === 1 && video.err) { video.err = 0; videoNote(); }
+        const state = { 0: 'end', 1: 'play', 2: 'pause', 3: video.state === 'load' ? 'load' : 'play' }[e.data];
+        if (state && state !== video.state) setVideoState(state);
+        else if (renamed) sayHello();
+      }),
+      onError: mine(e => {
+        video.err = e.data || 1;
+        videoNote();
+        video.state = 'err';
+        sayHello();
+      })
+    }
+  });
+}
+
+function showVideo(url, { hidden = false, req = '' } = {}) {
+  const ref = youtubeRef(url);
+  if (!ref) return;
+  localStorage.setItem(VIDEO_KEY, ref.url);
+  dropPlayer();
+  Object.assign(video, { ref, req, title: '', err: 0, muted: false, state: 'load' });
   setVideoHidden(hidden);
 }
 function setVideoHidden(hidden) {
-  $('#video').hidden = hidden || !$('#video').innerHTML;
+  video.hidden = hidden || !video.ref;
+  $('#video').hidden = video.hidden;
   localStorage.setItem(VIDEO_HIDDEN_KEY, hidden ? '1' : '');
-  $('#ytToggle').textContent = $('#video').hidden ? 'הצג סרטון' : 'הסתר סרטון';
-  $('#ytToggle').disabled = !$('#video').innerHTML;
+  $('#ytToggle').textContent = video.hidden ? 'הצג סרטון' : 'הסתר סרטון';
+  $('#ytToggle').disabled = !video.ref;
+  if (video.hidden) {
+    if (video.ready) video.player.pauseVideo(); else dropPlayer();
+  } else if (video.ready && !video.err) video.player.playVideo();
+  else buildPlayer();
+  sayHello();
   render();
+}
+
+// פקודות מהטלפון
+function videoCommand({ cmd, v }) {
+  if (cmd === 'stop') return setVideoHidden(true);
+  if (cmd === 'vol') {
+    video.vol = Math.min(100, Math.round(num(v)));
+    localStorage.setItem(VOL_KEY, video.vol);
+    applyVolume();
+    return sayHello();
+  }
+  if (!video.ready || video.hidden || video.err) return;
+  const p = video.player;
+  if (cmd === 'pause') p.pauseVideo();
+  if (cmd === 'play') { if (video.state === 'end') p.seekTo(0, true); p.playVideo(); }
+  if (cmd === 'seek' && Number.isFinite(+v)) {
+    p.seekTo(Math.max(0, p.getCurrentTime() + Number(v)), true);
+    setTimeout(sayHello, 400);
+  }
 }
 
 $('#ytForm').addEventListener('submit', e => {
   e.preventDefault();
   const url = $('#ytInput').value.trim();
-  if (!youtubeEmbed(url)) { $('#ytInput').setCustomValidity('זה לא קישור יוטיוב'); return $('#ytInput').reportValidity(); }
+  if (!youtubeRef(url)) { $('#ytInput').setCustomValidity('זה לא קישור יוטיוב'); return $('#ytInput').reportValidity(); }
   showVideo(url);
   $('#ytInput').value = '';
 });
 $('#ytInput').addEventListener('input', () => $('#ytInput').setCustomValidity(''));
-$('#ytToggle').addEventListener('click', () => setVideoHidden(!$('#video').hidden));
+$('#ytToggle').addEventListener('click', () => setVideoHidden(!video.hidden));
 $('#fullscreen').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.();
 });
@@ -266,6 +422,9 @@ keepAwake();
 // עדכון לבד: כשעולה גרסה חדשה לאתר, המסך טוען את עצמו מחדש בלי לאבד את החיבור והאימון.
 // במסך מלא (מהכפתור) טעינה מחדש הייתה יוצאת ממנו, ולכן שם מציגים כפתור "עדכון זמין".
 let loadedVersion = null;
+// טעינה מחדש באמצע אימון הייתה מכבה את הצליל עד הלחיצה הבאה, ובאמצע סרטון הייתה מתחילה אותו מההתחלה
+const busy = () => (!video.hidden && video.state === 'play') ||
+  (actx?.state === 'running' && [...athletes.values()].some(a => a.state?.active));
 async function checkUpdate() {
   try {
     const res = await fetch('sw.js', { cache: 'no-store' });
@@ -273,9 +432,7 @@ async function checkUpdate() {
     if (!v) return;
     if (!loadedVersion) { loadedVersion = v; return; }
     if (v === loadedVersion) return;
-    // טעינה מחדש באמצע אימון הייתה מכבה את הצליל עד הלחיצה הבאה, ולכן אז רק מציגים כפתור עדכון
-    const midWorkout = actx?.state === 'running' && [...athletes.values()].some(a => a.state?.active);
-    if (document.fullscreenElement || midWorkout) { $('#update').hidden = false; return; }
+    if (document.fullscreenElement || busy()) { $('#update').hidden = false; return; }
     reloadNow();
   } catch (_) {}
 }
@@ -289,8 +446,7 @@ $('#update').addEventListener('click', reloadNow);
 checkUpdate();
 setInterval(checkUpdate, 90000);
 document.addEventListener('fullscreenchange', () => {
-  const midWorkout = actx?.state === 'running' && [...athletes.values()].some(a => a.state?.active);
-  if (!document.fullscreenElement && !$('#update').hidden && !midWorkout) reloadNow();
+  if (!document.fullscreenElement && !$('#update').hidden && !busy()) reloadNow();
 });
 
 // ---------- צליל סוף מנוחה ----------
@@ -329,7 +485,7 @@ $('#soundBtn').addEventListener('click', () => {
   showSound();
 });
 // כל לחיצה או מקש בדף פותחים את הצליל
-for (const ev of ['pointerdown', 'keydown', 'touchstart']) document.addEventListener(ev, unlockAudio, { capture: true, passive: true });
+for (const ev of ['pointerdown', 'keydown', 'touchstart']) document.addEventListener(ev, () => { unlockAudio(); unmuteVideo(); }, { capture: true, passive: true });
 audioCtx();
 unlockAudio(); // בדפדפן שכבר אישר צליל לאתר הזה, זה עובד גם בלי לחיצה
 showSound();
@@ -337,6 +493,7 @@ showSound();
 // טיימר צליל לכל מתאמן. בודקים כמה פעמים בשנייה, והצלילים עצמם מתוזמנים מראש בדיוק לשנייה
 const cues = new Map();
 function soundTick() {
+  let duck = false;
   for (const [id, cue] of cues) if (!athletes.has(id)) { cue.cancel(); cues.delete(id); }
   for (const [id, a] of athletes) {
     if (!cues.has(id)) cues.set(id, new PumpSound.RestCue(() => actx, soundStyle));
@@ -345,11 +502,15 @@ function soundTick() {
     // זמן הסיום לפי שעון הטלפון, מתורגם לשעון של המחשב
     const end = soundOn() && live && r && r.end && !r.paused ? r.end - (a.skew || 0) : 0;
     cues.get(id).update(end, r?.total || 0);
+    // הסרטון נחלש בזמן הספירה לאחור, כדי שישמעו אותה
+    const left = (end - Date.now()) / 1000;
+    if (end && actx?.state === 'running' && left < 5.3 && left > -1.5) duck = true;
   }
+  if (duck !== video.duck) { video.duck = duck; applyVolume(); }
 }
 setInterval(soundTick, 200);
 
-if (localStorage.getItem(VIDEO_KEY)) showVideo(localStorage.getItem(VIDEO_KEY), !!localStorage.getItem(VIDEO_HIDDEN_KEY));
+if (localStorage.getItem(VIDEO_KEY)) showVideo(localStorage.getItem(VIDEO_KEY), { hidden: !!localStorage.getItem(VIDEO_HIDDEN_KEY) });
 else setVideoHidden(true);
 startLink();
 render();
