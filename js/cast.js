@@ -3,7 +3,9 @@
 const cast = {
   want: null,        // סרטון שנבחר והמסך עוד לא אישר: { id, list, url, req, at, sent }
   tv: null,          // הדיווח האחרון מהמסך. undefined = מסך בגרסה ישנה, שלא מדווח
-  tvAt: 0, volAt: 0, shown: ''
+  tvAt: 0, volAt: 0, shown: '',
+  scrub: null,       // הנקודה שהאצבע מחזיקה עכשיו בציר הזמן, בשניות
+  seekAt: 0          // מתי קפצנו: דיווח שיצא מהמסך לפני הקפיצה לא מחזיר את הסמן אחורה
 };
 const CAST_RETURN = 'pump.cast.return';
 const RECENT_MAX = 20;
@@ -60,8 +62,9 @@ function castPush() {
 const castCommand = (cmd, v) => link.relay?.send({ type: 'vctl', id: deviceId(), cmd, v });
 
 link.onScreen = msg => {
-  const tv = cast.tv = msg.video;
+  const was = cast.tv && castTime(), tv = cast.tv = msg.video;
   cast.tvAt = Date.now();
+  if (tv && Date.now() - cast.seekAt < 2500 && Math.abs(tv.t - was) > 3) tv.t = was;
   const w = cast.want;
   if (w && (tv ? tv.req === w.req : w.sent)) {
     cast.want = null;
@@ -93,7 +96,7 @@ function castSheet() {
   openSheet({
     tall: true, cast: true,
     html: `<div class="row"><h2 class="grow">יוטיוב למסך</h2>
-        <button class="btn small caststate" data-act="screen-settings"><span class="screen-dot"></span><span id="castLink"></span>${icon('sliders')}</button></div>
+        <button class="btn small caststate" data-act="screen-settings"><span class="screen-dot"></span><span id="castLink"></span>${icon('sliders')}</button>${closeBtn()}</div>
       <div class="scroll">
         <div id="castNow"></div>
         <input id="castInput" class="search" type="search" enterkeyhint="search" autocomplete="off" placeholder="מה לחפש? אפשר גם להדביק קישור" aria-label="חיפוש ביוטיוב או קישור">
@@ -134,40 +137,103 @@ function castNow() {
   const tv = fresh ? cast.tv : null;
   const closed = tv?.state === 'off'; // החלון במסך סגור, והסרטון האחרון מחכה
   const v = w ? { ...w, title: findVideo(w)?.title } : tv && { ...tv, title: tv.title || findVideo(tv)?.title };
-  const key = !v ? '' : w ? 'w' + w.req : [tv.id, tv.list, tv.title, tv.state, tv.err, tv.muted, tv.big].join('|');
-  if (key !== cast.shown || (key && !el.innerHTML)) {
+  const key = !v ? '' : w ? 'w' + w.req : [tv.id, tv.list, tv.title, tv.state, tv.err, tv.muted, tv.big, tv.pre, !!tv.d].join('|');
+  // לא בונים מחדש מתחת לאצבע שגוררת את הסרטון
+  if (cast.scrub === null && (key !== cast.shown || (key && !el.innerHTML))) {
     cast.shown = key;
     const playing = tv?.state === 'play';
     el.innerHTML = !v ? '' : `<div class="castnow">
         <div class="row">${thumbHtml(v)}<div class="grow"><b><bdi>${esc(v.title || (v.id ? 'סרטון יוטיוב' : 'רשימת השמעה'))}</bdi></b>
           <small id="castText" class="${tv?.err && !w ? 'bad' : ''}"></small></div></div>
-        ${w || tv.err || closed ? '' : `<div class="bar ltrbar"><i id="castBar"></i></div>
+        ${w || tv.err || closed ? '' : `<div class="scrub ${tv.d ? '' : 'wait'}" id="castScrub" role="slider" tabindex="0" aria-label="מיקום בסרטון" aria-valuemin="0" aria-valuemax="${num(tv.d)}"><i></i><b></b></div>
+        <div class="scrubt"><span id="castT"></span><span id="castD"></span></div>
         <div class="castctl">
+          ${tv.list ? `<button class="iconbtn" data-act="cast-skip" data-v="prev" aria-label="הסרטון הקודם ברשימה">${icon('prev')}</button>` : ''}
           <button class="iconbtn" data-act="cast-seek" data-v="-10" aria-label="10 שניות אחורה">−10</button>
           <button class="iconbtn playbtn" data-act="cast-play" aria-label="${playing ? 'השהה' : 'נגן'}">${icon(playing ? 'pause' : 'play')}</button>
           <button class="iconbtn" data-act="cast-seek" data-v="10" aria-label="10 שניות קדימה">+10</button>
+          ${tv.list ? `<button class="iconbtn" data-act="cast-skip" data-v="next" aria-label="הסרטון הבא ברשימה">${icon('next')}</button>` : ''}
         </div>
         <label class="castvol">עוצמה<input id="castVol" class="slider" type="range" min="0" max="100" step="5" value="${num(tv.vol)}" style="--p:${num(tv.vol)}%"></label>`}
-        ${w ? '' : closed ? '<div class="castend"><button class="btn small primary" data-act="cast-show">פתח חלון סרטון</button></div>' : `<div class="castend">
+        ${w ? '' : closed ? '<div class="castend"><button class="btn small primary" data-act="cast-show">פתח חלון סרטון</button></div>' : `<button id="castRetry" class="btn small block" data-act="cast-retry" hidden>טען שוב</button><div class="castend">
           ${'big' in tv ? `<button class="btn small ${tv.big ? 'primary' : ''}" data-act="cast-big">${tv.big ? 'הקטן וראה אימון' : 'הגדל לכל המסך'}</button>` : ''}
           <button class="btn small" data-act="cast-stop">סגור חלון</button></div>`}
       </div>`;
   }
   if (!v) return;
-  const t = tv && Math.min(tv.d || Infinity, tv.t + (tv.state === 'play' ? (Date.now() - cast.tvAt) / 1000 : 0));
+  if (tv?.state !== 'load') cast.loadAt = 0; else cast.loadAt ||= Date.now();
+  const slow = cast.loadAt && Date.now() - cast.loadAt > 12000;
   $('#castText').textContent = w ? (link.status === 'on' ? 'שולח למסך…' : 'מתחבר למסך…')
     : tv.err ? CAST_ERRORS[tv.err] || 'הסרטון לא נטען במסך. נסה שוב או בחר סרטון אחר'
     : closed ? 'חלון הסרטון סגור, במסך רואים רק את האימון'
+    : tv.pre ? 'משהו מתנגן לפני הסרטון, כנראה פרסומת. אם אפשר לדלג, הכפתור נמצא על המסך עצמו'
     : tv.muted ? 'מתנגן בלי קול, כי הדפדפן במחשב של המסך חוסם אותו'
+    : slow ? 'הסרטון עוד לא התחיל. לחץ על "טען שוב", או בדוק מה מופיע על המסך'
     : tv.state === 'load' ? 'נטען במסך…'
     : tv.state === 'end' ? 'הסתיים'
-    : `${tv.state === 'pause' ? 'מושהה' : 'מתנגן במסך'}${tv.d ? ` · ${fmtClock(t)} מתוך ${fmtClock(tv.d)}` : ''}`;
-  if ($('#castBar')) $('#castBar').style.width = (tv.d ? t / tv.d * 100 : 0) + '%';
+    : tv.state === 'pause' ? 'מושהה' : 'מתנגן במסך';
+  const retry = $('#castRetry');
+  if (retry) retry.hidden = !slow && !tv?.err;
+  paintScrub();
   const vol = $('#castVol');
   if (vol && Date.now() - cast.volAt > 5000 && +vol.value !== tv.vol) {
     vol.value = tv.vol;
     vol.style.setProperty('--p', tv.vol + '%');
   }
+}
+
+// ---------- ציר הזמן: גרירה או לחיצה בכל נקודה ----------
+// איפה הסרטון עכשיו. המסך מדווח כל כמה שניות, ובין הדיווחים מתקדמים לבד
+function castTime() {
+  const tv = cast.tv;
+  if (!tv) return 0;
+  return Math.min(tv.d || Infinity, tv.t + (tv.state === 'play' ? (Date.now() - cast.tvAt) / 1000 : 0));
+}
+function paintScrub() {
+  const el = $('#castScrub'), tv = cast.tv;
+  if (!el || !tv) return;
+  const t = cast.scrub ?? castTime();
+  el.style.setProperty('--p', (tv.d ? t / tv.d * 100 : 0) + '%');
+  el.setAttribute('aria-valuenow', Math.round(t));
+  el.setAttribute('aria-valuetext', fmtClock(t));
+  $('#castT').textContent = tv.d ? fmtClock(t) : '';
+  $('#castD').textContent = tv.d ? fmtClock(tv.d) : '';
+}
+function castJump(t) {
+  const tv = cast.tv;
+  if (!tv) return;
+  t = Math.max(0, Math.min(tv.d ? tv.d - 1 : Infinity, t));
+  // מסך שעוד לא התעדכן מכיר רק קפיצה יחסית
+  if ('pre' in tv) castCommand('to', Math.round(t)); else castCommand('seek', Math.round(t - castTime()));
+  cast.tv = { ...tv, t };
+  cast.tvAt = cast.seekAt = Date.now();
+  paintScrub();
+}
+{
+  const at = (el, x) => {
+    const r = el.getBoundingClientRect();
+    return Math.max(0, Math.min(1, (x - r.left) / r.width)) * cast.tv.d;
+  };
+  const move = e => { if (cast.scrub !== null && cast.tv) { cast.scrub = at($('#castScrub'), e.clientX); paintScrub(); } };
+  const end = e => {
+    if (cast.scrub === null) return;
+    const t = cast.scrub;
+    cast.scrub = null;
+    $('#castScrub')?.classList.remove('on');
+    if (e.type === 'pointerup') castJump(t);
+    castNow();
+  };
+  document.addEventListener('pointerdown', e => {
+    const el = e.target.closest?.('#castScrub');
+    if (!el || !cast.tv?.d) return;
+    el.setPointerCapture?.(e.pointerId);
+    el.classList.add('on');
+    cast.scrub = at(el, e.clientX);
+    paintScrub();
+  });
+  document.addEventListener('pointermove', move);
+  document.addEventListener('pointerup', end);
+  document.addEventListener('pointercancel', end);
 }
 
 // ---------- פעולות ----------
@@ -205,7 +271,9 @@ Object.assign(actions, {
     cast.tv = { ...cast.tv, state: play ? 'play' : 'pause' };
     castNow();
   },
-  'cast-seek': el => castCommand('seek', +el.dataset.v),
+  'cast-seek': el => castJump(castTime() + num(el.dataset.v.replace('-', '')) * (el.dataset.v[0] === '-' ? -1 : 1)),
+  'cast-skip': el => castCommand(el.dataset.v),
+  'cast-retry': () => { if (cast.tv) castVideo(youtubeUrl(cast.tv)); },
   'cast-big': () => {
     if (!cast.tv) return;
     const big = !cast.tv.big;
@@ -235,6 +303,7 @@ document.addEventListener('input', e => {
   }
 });
 document.addEventListener('keydown', e => {
+  if (e.target.id === 'castScrub' && /^Arrow(Left|Right)$/.test(e.key)) castJump(castTime() + (e.key === 'ArrowRight' ? 10 : -10));
   if (e.key === 'Enter' && e.target.id === 'castInput') { e.preventDefault(); $('#castSearch').click(); }
 });
 

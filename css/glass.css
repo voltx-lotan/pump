@@ -277,8 +277,21 @@ a.btn { color: inherit; text-decoration: none; }
 .castnow .vthumb { background: var(--line); }
 .castnow small { display: block; margin-top: 2px; font-variant-numeric: tabular-nums; }
 .castnow small.bad { color: var(--warn); }
-.castnow .bar { background: var(--line); margin-top: 12px; direction: ltr; }
-.castctl { direction: ltr; display: flex; align-items: center; justify-content: center; gap: 24px; margin-top: 10px; }
+/* ציר הזמן: הפס דק, אבל כל הגובה של 44 פיקסלים נלחץ ונגרר */
+.scrub { position: relative; height: 44px; margin: 4px 10px -6px; direction: ltr; touch-action: none; cursor: pointer; -webkit-user-select: none; user-select: none; }
+.scrub::before, .scrub i { content: ''; position: absolute; top: 19px; left: 0; height: 6px; border-radius: 999px; }
+.scrub::before { right: 0; background: var(--line); }
+.scrub i { width: var(--p, 0%); background: var(--accent); }
+.scrub b { position: absolute; top: 11px; left: var(--p, 0%); width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.4); transition: scale .2s var(--ease); }
+.scrub.on b { scale: 1.35; }
+.scrub.wait { pointer-events: none; }
+.scrub.wait b { display: none; }
+.scrubt { display: flex; justify-content: space-between; direction: ltr; min-height: 20px; font-size: 14px; line-height: 20px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.scrub.on + .scrubt #castT { color: var(--text); font-weight: 700; font-size: 17px; }
+#castRetry { margin-top: 10px; }
+#castRetry[hidden] { display: none; }
+.sheetx { flex: none; background: var(--field); border-radius: 50%; width: 44px; height: 44px; }
+.castctl { direction: ltr; display: flex; align-items: center; justify-content: center; gap: clamp(8px, 4vw, 24px); margin-top: 4px; }
 .castctl .iconbtn { width: 52px; height: 52px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .castctl .playbtn { width: 60px; height: 60px; background: var(--accent); color: #fff; }
 .castctl .playbtn .icon { width: 28px; height: 28px; fill: currentColor; }

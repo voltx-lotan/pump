@@ -42,6 +42,9 @@ const ICONS = {
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  next: '<path d="m6 5 10 7-10 7zM19 5v14"/>',
+  prev: '<path d="M18 5 8 12l10 7zM5 5v14"/>',
   dots: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
   grip: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/>',
   back: '<path d="m9 5 7 7-7 7"/>',
@@ -926,6 +929,8 @@ function applyTheme() {
 }
 
 // ---------- חלונות ----------
+// בחלון גבוה כמעט אין רקע ללחוץ עליו, לכן יש בו כפתור סגירה
+const closeBtn = () => `<button class="iconbtn sheetx" data-act="close-sheet" aria-label="סגור">${icon('close')}</button>`;
 function openSheet(sheet) {
   ui.sheet = sheet;
   $('#sheet').innerHTML = `<div class="backdrop" data-act="close-sheet"></div>
@@ -956,7 +961,7 @@ function confirmSheet(title, text, okLabel, onOk, danger = true) {
 function exercisePicker(onPick, multi = true) {
   const sheet = { tall: true, picker: true, q: '', muscle: '', selected: [], onPick, multi };
   sheet.html = `<div class="row"><h2 class="grow">${multi ? 'הוספת תרגילים' : 'החלפת תרגיל'}</h2>
-      <button class="btn" data-act="create-exercise">תרגיל חדש</button></div>
+      <button class="btn" data-act="create-exercise">תרגיל חדש</button>${closeBtn()}</div>
     <input class="search" data-search="picker" placeholder="חיפוש תרגיל..." aria-label="חיפוש תרגיל">
     <div id="pickerChips">${muscleChips('', 'picker-muscle')}</div>
     <div id="pickerResults" class="scroll">${exerciseRows('', '', 'pick-exercise')}</div>

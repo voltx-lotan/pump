@@ -268,7 +268,7 @@ function videoReport() {
   const p = video.ready ? video.player : null;
   return {
     id: video.ref?.id || '', list: video.ref?.list || '', title: video.title, req: video.req,
-    state: video.hidden ? 'off' : video.state, ready: !!video.ref, err: video.err, muted: video.muted, vol: video.vol, big: video.big,
+    state: video.hidden ? 'off' : video.state, ready: !!video.ref, err: video.err, muted: video.muted, vol: video.vol, big: video.big, pre: video.pre,
     t: Math.round(p?.getCurrentTime?.() || 0), d: Math.round(p?.getDuration?.() || 0)
   };
 }
@@ -277,6 +277,7 @@ const sayHello = () => relay?.send({ type: 'screen', video: videoReport() });
 function setVideoState(state) {
   if (video.state === state) return;
   video.state = state;
+  video.pre = false;
   if (state === 'end') closeSoon(8000);
   sayHello();
 }
@@ -285,6 +286,16 @@ function closeSoon(ms) {
   const { gen, state } = video;
   setTimeout(() => { if (gen === video.gen && state === video.state && !video.hidden) setVideoHidden(true); }, ms);
 }
+
+// הסרטון "נטען" אבל השעון של הנגן מתקדם: משהו מתנגן לפניו, בדרך כלל פרסומת. לנגן של יוטיוב אין הודעה על פרסומת
+// ואין פקודת דילוג, ולכן רק מספרים את זה לטלפון ולא נוגעים בנגן.
+let preLast = 0;
+setInterval(() => {
+  if (video.state !== 'load' || !video.ready || video.hidden) { preLast = 0; return; }
+  const t = video.player.getCurrentTime?.() || 0;
+  if (!video.pre && preLast && t > preLast + .3) { video.pre = true; sayHello(); }
+  preLast = t;
+}, 1000);
 
 function videoNote() {
   const el = $('#vnote');
@@ -312,7 +323,7 @@ function playLoud() {
   video.player.unMute();
   video.player.playVideo();
   setTimeout(() => {
-    if (gen === video.gen && !video.hidden && video.state === 'load' && video.player.getPlayerState?.() !== 3) playMuted();
+    if (gen === video.gen && !video.hidden && video.state === 'load' && !video.pre && video.player.getPlayerState?.() !== 3) playMuted();
   }, 5000);
 }
 function playMuted() {
@@ -336,7 +347,7 @@ function unmuteVideo() {
 async function buildPlayer() {
   dropPlayer();
   const gen = video.gen, { id, list } = video.ref;
-  Object.assign(video, { state: 'load', err: 0, muted: false, title: '' });
+  Object.assign(video, { state: 'load', err: 0, muted: false, title: '', pre: false });
   $('#vtitle').textContent = '';
   $('#vplayer').innerHTML = '<div id="ytp"></div><div id="vnote"></div>';
   sayHello();
@@ -429,6 +440,9 @@ function videoCommand({ cmd, v }) {
   }
   if (!video.ready || video.hidden || video.err) return;
   const p = video.player;
+  if (cmd === 'to' && Number.isFinite(+v)) { p.seekTo(Math.max(0, +v), true); if (video.state === 'end') p.playVideo(); return void setTimeout(sayHello, 400); }
+  if (cmd === 'next') p.nextVideo();
+  if (cmd === 'prev') p.previousVideo();
   if (cmd === 'pause') p.pauseVideo();
   if (cmd === 'play') { if (video.state === 'end') p.seekTo(0, true); p.playVideo(); }
   if (cmd === 'seek' && Number.isFinite(+v)) {

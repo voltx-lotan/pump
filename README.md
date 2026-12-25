@@ -51,6 +51,7 @@ powershell -ExecutionPolicy Bypass -File serve.ps1
 | `js/screen.js`, `js/relay.js` | חיבור הטלפון למסך חדר הכושר |
 | `js/cast.js`, `js/youtube.js` | יוטיוב מהטלפון למסך: בחירה, שידור ושליטה |
 | `display.html`, `js/display.js`, `css/display.css` | מסך חדר הכושר |
+| `js/update.js` | הטלפון מתעדכן לבד. בכל פרסום מעלים את מספר הגרסה גם כאן וגם ב-`sw.js` |
 | `css/style.css` | עיצוב וצבעים |
 | `sw.js` | עבודה בלי אינטרנט. כשמוסיפים קובץ חדש צריך לרשום אותו ברשימה שם |
 
