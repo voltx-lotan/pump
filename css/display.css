@@ -169,6 +169,8 @@ body.display b, body.display strong, .dclock, .dcode b { font-variant-numeric: t
 .pair { margin: auto; text-align: center; max-width: 680px; }
 .pair small { font-size: 22px; color: var(--muted); }
 .bigcode { font-size: clamp(72px, 12vw, 160px); font-weight: 800; letter-spacing: 12px; color: var(--accent); margin: 8px 0 20px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+/* ליד סרטון העמודה צרה יותר */
+.with-video .bigcode { font-size: clamp(56px, 8vw, 150px); letter-spacing: 8px; }
 .pair h2 { font-size: 34px; font-weight: 800; margin: 6px 0 4px; line-height: 1.2; }
 .pair p { margin-top: 8px; font-size: 19px; line-height: 1.5; }
 
