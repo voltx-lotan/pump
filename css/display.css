@@ -187,9 +187,30 @@ body.display b, body.display strong, .dclock, .dcode b { font-variant-numeric: t
 :root:fullscreen .dsound { opacity: 0; transition: opacity .2s; }
 :root:fullscreen .dbar:hover .dsound, :root:fullscreen body.sound-locked .dsound { opacity: 1; }
 :root:fullscreen body.sound-locked .dsound select { display: none; }
+#soundBlocked { color: var(--warn); font-size: 15px; }
 
 /* סרטון: הודעה מעל הנגן */
 #video { position: relative; }
+#vplayer { height: 100%; }
+/* הסרטון על כל המסך, מעל האימון */
+.video-big #video { position: fixed; inset: 0; z-index: 50; border-radius: 0; }
+/* חזרה גם מהמחשב: מופיע כשמביאים את העכבר לפינה */
+#vsmall { position: absolute; top: 0; left: 0; margin: 20px; display: none; opacity: 0; transition: opacity .2s; }
+.video-big #vsmall { display: block; }
+#vsmall:hover, #vsmall:focus-visible { opacity: 1; }
+
+/* סוף המנוחה על הסרטון */
+#video { container: video / size; }
+#vrest { position: absolute; inset-inline: 0; bottom: 12cqh; display: flex; justify-content: center; flex-wrap: wrap; gap: 2cqi; padding-inline: 2cqi; pointer-events: none; }
+.vr { display: flex; align-items: center; gap: clamp(16px, 3cqi, 48px); max-width: 100%; background: rgba(0, 0, 0, .82); border-radius: clamp(24px, 3cqi, 48px); padding: clamp(12px, 1.6cqi, 28px) clamp(24px, 3.4cqi, 60px); box-shadow: inset 0 0 0 3px var(--accent); animation: vr .25s ease-out; }
+@keyframes vr { from { opacity: 0; transform: translateY(20px); } }
+.vr strong { flex: none; min-width: 1.15em; text-align: center; font-size: clamp(72px, 13cqi, 230px); font-weight: 800; line-height: 1; letter-spacing: -.04em; }
+.vr > div { min-width: 0; display: flex; flex-direction: column; gap: .15em; line-height: 1.2; }
+.vr small { color: var(--accent); font-weight: 700; font-size: clamp(18px, 2.2cqi, 38px); }
+.vr b { font-size: clamp(24px, 3.4cqi, 60px); font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vr div > span { color: #C7C7CC; font-size: clamp(18px, 2.2cqi, 38px); }
+.vr.go { box-shadow: inset 0 0 0 3px var(--ok); }
+.vr.go strong, .vr.go small { color: var(--ok); }
 #vnote { position: absolute; inset-inline: 0; bottom: 72px; display: none; justify-content: center; pointer-events: none; font-size: clamp(20px, 1.8vw, 32px); }
 #vnote.mute { display: flex; cursor: pointer; pointer-events: auto; }
 #vnote.mute b { background: var(--accent); color: #fff; border-radius: 999px; padding: 14px 32px; }

@@ -284,4 +284,6 @@ a.btn { color: inherit; text-decoration: none; }
 .castctl .playbtn .icon { width: 28px; height: 28px; fill: currentColor; }
 .castvol { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
 .castvol .slider { margin: 0; }
-.sheet .castnow .btn { background: var(--line); margin-top: 6px; }
+.castend { display: flex; gap: 8px; margin-top: 10px; }
+.castend .btn { flex: 1; white-space: nowrap; }
+.sheet .castnow .btn:not(.primary) { background: var(--line); }

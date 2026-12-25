@@ -225,11 +225,13 @@ setInterval(render, 500);
 
 // ---------- יוטיוב ----------
 // הסרטון רץ בנגן הרשמי של יוטיוב, כדי שהטלפון יוכל לשלוט בו ולדעת אם הוא באמת מתנגן
+const BIG_KEY = 'pump.display.videoBig';
 const VOL_KEY = 'pump.display.videoVol';
 const savedVol = localStorage.getItem(VOL_KEY);
 const video = {
   ref: null, title: '', state: 'off', err: 0, req: '',
-  muted: false,      // הדפדפן מרשה קול רק אחרי לחיצה אחת בדף, ועד אז הסרטון רץ מושתק
+  muted: false,      // רק כשהדפדפן חסם קול: הסרטון רץ מושתק עד לחיצה בדף
+  big: false,        // הסרטון על כל המסך, מעל האימון
   hidden: true, player: null, ready: false, gen: 0, duck: false,
   vol: savedVol === null ? 100 : Math.min(100, num(savedVol))
 };
@@ -258,7 +260,7 @@ function videoReport() {
   const p = video.ready ? video.player : null;
   return {
     id: video.ref?.id || '', list: video.ref?.list || '', title: video.title, req: video.req,
-    state: video.hidden ? 'off' : video.state, err: video.err, muted: video.muted, vol: video.vol,
+    state: video.hidden ? 'off' : video.state, err: video.err, muted: video.muted, vol: video.vol, big: video.big,
     t: Math.round(p?.getCurrentTime?.() || 0), d: Math.round(p?.getDuration?.() || 0)
   };
 }
@@ -283,15 +285,24 @@ function dropPlayer() {
   try { video.player?.destroy(); } catch (_) {}
   video.player = null;
   video.ready = false;
-  $('#video').innerHTML = '';
+  $('#vplayer').innerHTML = '';
 }
 
 function applyVolume() {
   if (video.ready) video.player.setVolume(Math.round(video.vol * (video.duck ? 0.2 : 1)));
 }
 
-const canSound = () => actx?.state === 'running' || !!navigator.userActivation?.hasBeenActive;
+// תמיד מנסים קודם עם קול. רק אם הדפדפן חסם, מנגנים מושתק כדי שלפחות תהיה תמונה
+function playLoud() {
+  const gen = video.gen;
+  video.player.unMute();
+  video.player.playVideo();
+  setTimeout(() => {
+    if (gen === video.gen && !video.hidden && video.state === 'load' && video.player.getPlayerState?.() !== 3) playMuted();
+  }, 5000);
+}
 function playMuted() {
+  if (video.muted || video.err || video.state === 'play') return;
   video.muted = true;
   video.player.mute();
   video.player.playVideo();
@@ -312,7 +323,7 @@ async function buildPlayer() {
   dropPlayer();
   const gen = video.gen, { id, list } = video.ref;
   Object.assign(video, { state: 'load', err: 0, muted: false, title: '' });
-  $('#video').innerHTML = '<div id="ytp"></div><div id="vnote"></div>';
+  $('#vplayer').innerHTML = '<div id="ytp"></div><div id="vnote"></div>';
   sayHello();
   let YT = null;
   try { YT = await loadYT(); } catch (_) {}
@@ -333,7 +344,7 @@ async function buildPlayer() {
         video.ready = true;
         applyVolume();
         if (video.hidden) return video.player.pauseVideo();
-        if (canSound()) { video.player.unMute(); video.player.playVideo(); } else playMuted();
+        playLoud();
       }),
       onAutoplayBlocked: mine(() => { if (video.ready && !video.hidden) playMuted(); }),
       onStateChange: mine(e => {
@@ -367,6 +378,7 @@ function showVideo(url, { hidden = false, req = '' } = {}) {
 }
 function setVideoHidden(hidden) {
   video.hidden = hidden || !video.ref;
+  if (video.hidden) setBig(false);
   $('#video').hidden = video.hidden;
   localStorage.setItem(VIDEO_HIDDEN_KEY, hidden ? '1' : '');
   $('#ytToggle').textContent = video.hidden ? 'הצג סרטון' : 'הסתר סרטון';
@@ -379,9 +391,18 @@ function setVideoHidden(hidden) {
   render();
 }
 
+// סרטון על כל המסך. לא ה"מסך מלא" של הדפדפן, שדורש לחיצה במחשב: הסרטון פשוט מכסה את הדף,
+// ולכן אפשר להפעיל את זה מהטלפון ולהציג מעליו את סוף המנוחה
+function setBig(big) {
+  video.big = big && !video.hidden;
+  localStorage.setItem(BIG_KEY, video.big ? '1' : '');
+  document.body.classList.toggle('video-big', video.big);
+}
+
 // פקודות מהטלפון
 function videoCommand({ cmd, v }) {
   if (cmd === 'stop') return setVideoHidden(true);
+  if (cmd === 'big') { setBig(!!v); return sayHello(); }
   if (cmd === 'vol') {
     video.vol = Math.min(100, Math.round(num(v)));
     localStorage.setItem(VOL_KEY, video.vol);
@@ -407,6 +428,8 @@ $('#ytForm').addEventListener('submit', e => {
 });
 $('#ytInput').addEventListener('input', () => $('#ytInput').setCustomValidity(''));
 $('#ytToggle').addEventListener('click', () => setVideoHidden(!video.hidden));
+$('#vsmall').addEventListener('click', () => { setBig(false); sayHello(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && video.big) { setBig(false); sayHello(); } });
 $('#fullscreen').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.();
 });
@@ -451,10 +474,10 @@ document.addEventListener('fullscreenchange', () => {
 
 // ---------- צליל סוף מנוחה ----------
 // הצליל יוצא מהמחשב של המסך (ולא מהטלפון, שלא משמיע כשיוצאים מהאפליקציה).
-// הדפדפן מרשה צליל רק אחרי לחיצה אחת בדף, ולכן עד אז הכפתור "צליל" מבקש לחיצה.
-const SOUND_KEY = 'pump.display.sound', STYLE_KEY = 'pump.display.soundStyle';
+// הצליל תמיד פועל, בלי כפתור. כדי שהדפדפן ירשה אותו בלי לחיצה, בהגדרות האתר בכרום "צליל" צריך להיות על "אישור".
+// ההרשאה הזאת חלה גם על הנגן של יוטיוב שבתוך הדף. בלי ההרשאה, לחיצה אחת בכל מקום בדף פותחת את הצליל.
+const STYLE_KEY = 'pump.display.soundStyle';
 let actx = null;
-const soundOn = () => localStorage.getItem(SOUND_KEY) !== 'off';
 const soundStyle = () => (PumpSound.STYLES[localStorage.getItem(STYLE_KEY)] ? localStorage.getItem(STYLE_KEY) : 'pulse');
 function audioCtx() {
   if (!actx) try { actx = new (window.AudioContext || window.webkitAudioContext)(); actx.onstatechange = showSound; } catch (_) {}
@@ -465,10 +488,8 @@ function unlockAudio() {
   if (c && c.state !== 'running') c.resume().then(showSound, () => {});
 }
 function showSound() {
-  const btn = $('#soundBtn'), locked = soundOn() && actx?.state !== 'running';
-  btn.textContent = !soundOn() ? '🔇 צליל כבוי' : locked ? '🔈 לחץ להפעלת צליל' : '🔊 צליל';
-  btn.classList.toggle('primary', locked);
-  btn.setAttribute('aria-pressed', soundOn());
+  const locked = actx?.state !== 'running';
+  $('#soundBlocked').hidden = !locked;
   document.body.classList.toggle('sound-locked', locked);
 }
 $('#soundStyle').innerHTML = Object.entries(PumpSound.STYLES).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('');
@@ -478,17 +499,11 @@ $('#soundStyle').addEventListener('change', e => {
   unlockAudio();
   if (actx) actx.resume().then(() => PumpSound.demo(actx, soundStyle())).catch(() => {});
 });
-$('#soundBtn').addEventListener('click', () => {
-  const locked = soundOn() && actx?.state !== 'running';
-  if (!locked) localStorage.setItem(SOUND_KEY, soundOn() ? 'off' : 'on');
-  unlockAudio();
-  showSound();
-});
 // כל לחיצה או מקש בדף פותחים את הצליל
 for (const ev of ['pointerdown', 'keydown', 'touchstart']) document.addEventListener(ev, () => { unlockAudio(); unmuteVideo(); }, { capture: true, passive: true });
 audioCtx();
-unlockAudio(); // בדפדפן שכבר אישר צליל לאתר הזה, זה עובד גם בלי לחיצה
-showSound();
+unlockAudio();
+setTimeout(showSound, 1500); // הפתיחה לוקחת רגע, ולא מודיעים על חסימה לפני שבודקים
 
 // טיימר צליל לכל מתאמן. בודקים כמה פעמים בשנייה, והצלילים עצמם מתוזמנים מראש בדיוק לשנייה
 const cues = new Map();
@@ -500,17 +515,51 @@ function soundTick() {
     const r = a.state?.active && a.state.rest;
     const live = Date.now() - a.seen < 30000;
     // זמן הסיום לפי שעון הטלפון, מתורגם לשעון של המחשב
-    const end = soundOn() && live && r && r.end && !r.paused ? r.end - (a.skew || 0) : 0;
+    const end = live && r && r.end && !r.paused ? r.end - (a.skew || 0) : 0;
     cues.get(id).update(end, r?.total || 0);
     // הסרטון נחלש בזמן הספירה לאחור, כדי שישמעו אותה
     const left = (end - Date.now()) / 1000;
     if (end && actx?.state === 'running' && left < 5.3 && left > -1.5) duck = true;
   }
   if (duck !== video.duck) { video.duck = duck; applyVolume(); }
+  restOverVideo();
+}
+
+// 10 השניות האחרונות של המנוחה מופיעות על הסרטון, ואחריהן "לסט הבא!"
+const LAST = 10;
+let restShown = '';
+function restOverVideo() {
+  const now = Date.now(), cards = [];
+  for (const a of athletes.values()) {
+    const s = a.state, r = s?.active && s.rest;
+    if (!r || now - a.seen > 30000) { a.count = 0; continue; }
+    const end = r.end && !r.paused ? r.end - (a.skew || 0) : 0;
+    if (end > now) a.count = end - now <= LAST * 1000 ? end : 0;
+    // המנוחה הופסקה או דולגה לפני הזמן
+    else if (a.count > now) a.count = 0;
+    const left = a.count ? (a.count - now) / 1000 : -9;
+    if (left <= -4) continue;
+    const item = s.next && s.items[s.next.i], set = item?.sets[s.next.j];
+    const what = set ? setText(set, item.type) : '';
+    cards.push({
+      go: left <= 0, sec: Math.ceil(left),
+      html: `<small>${athletes.size > 1 ? `<bdi>${esc(s.user)}</bdi> · ` : ''}${left > 0 ? 'הסט הבא מתחיל עוד' : 'לסט הבא!'}</small>
+        ${item ? `<b><bdi>${esc(item.name)}</bdi></b><span>סט ${s.next.j + 1} מתוך ${item.sets.length}${what ? ` · <span class="ltr">${esc(what)}</span>` : ''}</span>` : ''}`
+    });
+  }
+  // הכרטיס נבנה פעם אחת, ובכל שנייה מתחלף רק המספר
+  const html = video.hidden ? '' : cards.map(c => `<div class="vr ${c.go ? 'go' : ''}"><strong class="ltr"></strong><div>${c.html}</div></div>`).join('');
+  if (html !== restShown) $('#vrest').innerHTML = restShown = html;
+  $('#vrest').querySelectorAll('strong').forEach((el, i) => {
+    const text = cards[i].go ? '✓' : String(cards[i].sec);
+    if (el.textContent !== text) el.textContent = text;
+  });
 }
 setInterval(soundTick, 200);
 
+const wasBig = !!localStorage.getItem(BIG_KEY);
 if (localStorage.getItem(VIDEO_KEY)) showVideo(localStorage.getItem(VIDEO_KEY), { hidden: !!localStorage.getItem(VIDEO_HIDDEN_KEY) });
 else setVideoHidden(true);
+setBig(wasBig);
 startLink();
 render();

@@ -133,7 +133,7 @@ function castNow() {
   const w = cast.want, fresh = link.status === 'on' && cast.tv && cast.tv.state !== 'off';
   const tv = fresh ? cast.tv : null;
   const v = w ? { ...w, title: findVideo(w)?.title } : tv;
-  const key = !v ? '' : w ? 'w' + w.req : [tv.id, tv.list, tv.title, tv.state, tv.err, tv.muted].join('|');
+  const key = !v ? '' : w ? 'w' + w.req : [tv.id, tv.list, tv.title, tv.state, tv.err, tv.muted, tv.big].join('|');
   if (key !== cast.shown || (key && !el.innerHTML)) {
     cast.shown = key;
     const playing = tv?.state === 'play';
@@ -147,14 +147,16 @@ function castNow() {
           <button class="iconbtn" data-act="cast-seek" data-v="10" aria-label="10 שניות קדימה">+10</button>
         </div>
         <label class="castvol">עוצמה<input id="castVol" class="slider" type="range" min="0" max="100" step="5" value="${num(tv.vol)}" style="--p:${num(tv.vol)}%"></label>`}
-        ${w ? '' : '<button class="btn small block" data-act="cast-stop">הסר מהמסך</button>'}
+        ${w ? '' : `<div class="castend">
+          ${'big' in tv ? `<button class="btn small ${tv.big ? 'primary' : ''}" data-act="cast-big">${tv.big ? 'הקטן וראה אימון' : 'הגדל לכל המסך'}</button>` : ''}
+          <button class="btn small" data-act="cast-stop">הסר מהמסך</button></div>`}
       </div>`;
   }
   if (!v) return;
   const t = tv && Math.min(tv.d || Infinity, tv.t + (tv.state === 'play' ? (Date.now() - cast.tvAt) / 1000 : 0));
   $('#castText').textContent = w ? (link.status === 'on' ? 'שולח למסך…' : 'מתחבר למסך…')
     : tv.err ? CAST_ERRORS[tv.err] || 'הסרטון לא נטען במסך. נסה שוב או בחר סרטון אחר'
-    : tv.muted ? 'מתנגן בלי קול. לחץ פעם אחת על המחשב של המסך'
+    : tv.muted ? 'מתנגן בלי קול, כי הדפדפן במחשב של המסך חוסם אותו'
     : tv.state === 'load' ? 'נטען במסך…'
     : tv.state === 'end' ? 'הסתיים'
     : `${tv.state === 'pause' ? 'מושהה' : 'מתנגן במסך'}${tv.d ? ` · ${fmtClock(t)} מתוך ${fmtClock(tv.d)}` : ''}`;
@@ -202,6 +204,13 @@ Object.assign(actions, {
     castNow();
   },
   'cast-seek': el => castCommand('seek', +el.dataset.v),
+  'cast-big': () => {
+    if (!cast.tv) return;
+    const big = !cast.tv.big;
+    castCommand('big', big);
+    cast.tv = { ...cast.tv, big };
+    castNow();
+  },
   'cast-stop': () => { castCommand('stop'); cast.tv = null; castNow(); }
 });
 const youtubeUrl = v => (v.id ? `https://youtu.be/${v.id}${v.list ? `?list=${v.list}` : ''}` : `https://www.youtube.com/playlist?list=${v.list}`);
