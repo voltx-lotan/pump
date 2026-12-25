@@ -19,10 +19,12 @@ const lastSent = new Map();
 
 // אחרי טעינה מחדש בגלל עדכון: מחזירים את המתאמנים שהיו על המסך, עד שהטלפון ישלח שוב (כל 5 שניות)
 const SNAP_KEY = 'pump.display.snap';
+let selfReload = false;
 try {
   const snap = JSON.parse(sessionStorage.getItem(SNAP_KEY) || 'null');
   sessionStorage.removeItem(SNAP_KEY);
   if (snap && Date.now() - snap.at < 20000) {
+    selfReload = !!snap.video;
     for (const [id, a] of snap.list) athletes.set(id, { ...a, seen: Date.now() });
     for (const [id, t] of snap.sent) lastSent.set(id, t);
   }
@@ -115,6 +117,12 @@ function bigNums(set, type) {
   return block('משקל', set.w ? fmtNum(num(set.w)) : '—', 'ק"ג') + '<div class="x" aria-hidden="true">×</div>' + block('חזרות', set.r ? String(num(set.r)) : '—');
 }
 
+// רוחב המספרים, בספרות. נקודה ונקודתיים צרות יותר
+function numChars(set, type) {
+  const text = type === 'time' ? fmtClock(num(set.t)) : type === 'bw' ? String(num(set.r)) : fmtNum(num(set.w)) + num(set.r);
+  return Math.max(4, text.replace(/[.,:]/g, '').length + (text.match(/[.,:]/g) || []).length / 2);
+}
+
 function setBars(item, j) {
   return `<div class="segs">${item.sets.map((x, k) => `<i class="${x.done ? 'done' : ''} ${k === j ? 'cur' : ''}"></i>`).join('')}</div>`;
 }
@@ -147,7 +155,7 @@ function athleteHtml(a) {
       <div class="stats">
         <div class="st"><small>זמן אימון</small><b class="ltr">${fmtClock((now - s.start) / 1000)}</b></div>
         <div class="st"><small>סטים</small><b class="ltr">${s.setsDone}/${s.setsTotal}</b></div>
-        <div class="st"><small>נפח</small><b><span class="ltr">${fmtNum(s.volume)}</span><i>ק"ג</i></b></div>
+        <div class="st vol"><small>נפח</small><b><span class="ltr">${fmtNum(s.volume)}</span><i>ק"ג</i></b></div>
       </div>
       ${status}
     </header>`;
@@ -156,15 +164,15 @@ function athleteHtml(a) {
     ? `<article class="hero rest">
         <div class="label">${s.rest.paused ? 'מנוחה מושהית' : 'מנוחה'}</div>
         <div class="restbig">${ring(restLeft, s.rest.total)}<div><small>${s.rest.paused ? 'מושהה' : 'נשאר'}</small><strong class="ltr">${fmtClock(Math.ceil(restLeft))}</strong></div></div>
-        <div class="nextline"><small>הבא בתור</small>${nextLine}</div>
+        <div class="nextline" style="--l:${Math.max(16, item ? String(item.name).length : 0)}"><small>הבא בתור</small>${nextLine}</div>
       </article>`
     : item
       ? `<article class="hero ${go ? 'go' : ''}">
           <div class="label"><span class="beat"></span>${go ? 'לסט הבא!' : 'עכשיו'}${item.ss ? ` · סופרסט ${esc(item.ss)}` : ''}</div>
-          <h2><bdi>${esc(item.name)}</bdi></h2>
+          <h2 style="--l:${Math.max(16, String(item.name).length)}"><bdi>${esc(item.name)}</bdi></h2>
           ${nowFigure(item)}
           <div class="sets">${setBars(item, n.j)}<span>סט <b>${n.j + 1}</b> מתוך <b>${item.sets.length}</b></span>${typeLabel[set.type] ? `<em class="tl">${typeLabel[set.type]}</em>` : ''}</div>
-          <div class="nums">${bigNums(set, item.type)}</div>
+          <div class="nums" style="--c:${numChars(set, item.type)}">${bigNums(set, item.type)}</div>
           <div class="chips">
             ${set.prev ? `<span class="chip">פעם קודמת · <b class="ltr">${esc(set.prev)}</b></span>` : ''}
             ${item.note ? `<span class="chip note">הערה: ${esc(item.note)}</span>` : ''}
@@ -175,7 +183,7 @@ function athleteHtml(a) {
   const list = s.items.map((it, i) => {
     const fin = it.sets.length && it.sets.every(x => x.done), cur = n?.i === i;
     const tag = cur ? 'עכשיו' : fin ? 'הושלם' : n && i === n.i + 1 ? 'הבא' : '';
-    return `<li class="${cur ? 'cur' : ''} ${fin ? 'fin' : ''}">
+    return `<li class="${cur ? 'cur' : ''} ${fin ? 'fin' : ''} ${tag === 'הבא' ? 'nxt' : ''}">
       ${thumb(it)}
       <div class="exi">
         <span class="exn">${it.ss ? `<i class="ssb">${esc(it.ss)}</i>` : ''}${esc(it.name)}</span>
@@ -260,7 +268,7 @@ function videoReport() {
   const p = video.ready ? video.player : null;
   return {
     id: video.ref?.id || '', list: video.ref?.list || '', title: video.title, req: video.req,
-    state: video.hidden ? 'off' : video.state, err: video.err, muted: video.muted, vol: video.vol, big: video.big,
+    state: video.hidden ? 'off' : video.state, ready: !!video.ref, err: video.err, muted: video.muted, vol: video.vol, big: video.big,
     t: Math.round(p?.getCurrentTime?.() || 0), d: Math.round(p?.getDuration?.() || 0)
   };
 }
@@ -269,7 +277,13 @@ const sayHello = () => relay?.send({ type: 'screen', video: videoReport() });
 function setVideoState(state) {
   if (video.state === state) return;
   video.state = state;
+  if (state === 'end') closeSoon(8000);
   sayHello();
+}
+// סרטון שנגמר או לא נטען לא משאיר ריבוע שחור: החלון נסגר לבד, והאימון חוזר לכל הרוחב
+function closeSoon(ms) {
+  const { gen, state } = video;
+  setTimeout(() => { if (gen === video.gen && state === video.state && !video.hidden) setVideoHidden(true); }, ms);
 }
 
 function videoNote() {
@@ -323,6 +337,7 @@ async function buildPlayer() {
   dropPlayer();
   const gen = video.gen, { id, list } = video.ref;
   Object.assign(video, { state: 'load', err: 0, muted: false, title: '' });
+  $('#vtitle').textContent = '';
   $('#vplayer').innerHTML = '<div id="ytp"></div><div id="vnote"></div>';
   sayHello();
   let YT = null;
@@ -352,7 +367,7 @@ async function buildPlayer() {
         if (video.hidden) { if (e.data === 1) video.player.pauseVideo(); return; }
         const title = video.player.getVideoData?.()?.title || '';
         const renamed = title && title !== video.title;
-        if (title) video.title = title;
+        if (title) $('#vtitle').textContent = video.title = title;
         if (e.data === 1 && video.err) { video.err = 0; videoNote(); }
         const state = { 0: 'end', 1: 'play', 2: 'pause', 3: video.state === 'load' ? 'load' : 'play' }[e.data];
         if (state && state !== video.state) setVideoState(state);
@@ -362,6 +377,7 @@ async function buildPlayer() {
         video.err = e.data || 1;
         videoNote();
         video.state = 'err';
+        closeSoon(12000);
         sayHello();
       })
     }
@@ -380,8 +396,9 @@ function setVideoHidden(hidden) {
   video.hidden = hidden || !video.ref;
   if (video.hidden) setBig(false);
   $('#video').hidden = video.hidden;
+  document.body.classList.toggle('video-open', !video.hidden);
   localStorage.setItem(VIDEO_HIDDEN_KEY, hidden ? '1' : '');
-  $('#ytToggle').textContent = video.hidden ? 'הצג סרטון' : 'הסתר סרטון';
+  $('#ytToggle').textContent = video.hidden ? 'פתח חלון סרטון' : 'סגור חלון סרטון';
   $('#ytToggle').disabled = !video.ref;
   if (video.hidden) {
     if (video.ready) video.player.pauseVideo(); else dropPlayer();
@@ -402,6 +419,7 @@ function setBig(big) {
 // פקודות מהטלפון
 function videoCommand({ cmd, v }) {
   if (cmd === 'stop') return setVideoHidden(true);
+  if (cmd === 'show') { if (video.hidden && video.ref) setVideoHidden(false); return sayHello(); }
   if (cmd === 'big') { setBig(!!v); return sayHello(); }
   if (cmd === 'vol') {
     video.vol = Math.min(100, Math.round(num(v)));
@@ -428,6 +446,8 @@ $('#ytForm').addEventListener('submit', e => {
 });
 $('#ytInput').addEventListener('input', () => $('#ytInput').setCustomValidity(''));
 $('#ytToggle').addEventListener('click', () => setVideoHidden(!video.hidden));
+$('#vclose').addEventListener('click', () => setVideoHidden(true));
+$('#vbig').addEventListener('click', () => { setBig(true); sayHello(); });
 $('#vsmall').addEventListener('click', () => { setBig(false); sayHello(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && video.big) { setBig(false); sayHello(); } });
 $('#fullscreen').addEventListener('click', () => {
@@ -446,7 +466,7 @@ keepAwake();
 // במסך מלא (מהכפתור) טעינה מחדש הייתה יוצאת ממנו, ולכן שם מציגים כפתור "עדכון זמין".
 let loadedVersion = null;
 // טעינה מחדש באמצע אימון הייתה מכבה את הצליל עד הלחיצה הבאה, ובאמצע סרטון הייתה מתחילה אותו מההתחלה
-const busy = () => (!video.hidden && video.state === 'play') ||
+const busy = () => !video.hidden ||
   (actx?.state === 'running' && [...athletes.values()].some(a => a.state?.active));
 async function checkUpdate() {
   try {
@@ -461,7 +481,7 @@ async function checkUpdate() {
 }
 function reloadNow() {
   try {
-    sessionStorage.setItem(SNAP_KEY, JSON.stringify({ at: Date.now(), list: [...athletes], sent: [...lastSent] }));
+    sessionStorage.setItem(SNAP_KEY, JSON.stringify({ at: Date.now(), list: [...athletes], sent: [...lastSent], video: !video.hidden }));
   } catch (_) {}
   location.reload();
 }
@@ -558,7 +578,8 @@ function restOverVideo() {
 setInterval(soundTick, 200);
 
 const wasBig = !!localStorage.getItem(BIG_KEY);
-if (localStorage.getItem(VIDEO_KEY)) showVideo(localStorage.getItem(VIDEO_KEY), { hidden: !!localStorage.getItem(VIDEO_HIDDEN_KEY) });
+// פותחים את המסך עם אימון בלבד. הסרטון האחרון נשמר, והחלון נפתח כשמבקשים (או אחרי רענון של עדכון)
+if (localStorage.getItem(VIDEO_KEY)) showVideo(localStorage.getItem(VIDEO_KEY), { hidden: !selfReload || !!localStorage.getItem(VIDEO_HIDDEN_KEY) });
 else setVideoHidden(true);
 setBig(wasBig);
 startLink();

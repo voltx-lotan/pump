@@ -130,9 +130,10 @@ function castNow() {
   const el = $('#castNow');
   if (!el) return;
   $('#castLink').textContent = { off: 'חבר מסך', connecting: 'מתחבר…', on: 'מחובר', error: 'המסך לא עונה' }[link.status];
-  const w = cast.want, fresh = link.status === 'on' && cast.tv && cast.tv.state !== 'off';
+  const w = cast.want, fresh = link.status === 'on' && cast.tv && (cast.tv.state !== 'off' || cast.tv.ready);
   const tv = fresh ? cast.tv : null;
-  const v = w ? { ...w, title: findVideo(w)?.title } : tv;
+  const closed = tv?.state === 'off'; // החלון במסך סגור, והסרטון האחרון מחכה
+  const v = w ? { ...w, title: findVideo(w)?.title } : tv && { ...tv, title: tv.title || findVideo(tv)?.title };
   const key = !v ? '' : w ? 'w' + w.req : [tv.id, tv.list, tv.title, tv.state, tv.err, tv.muted, tv.big].join('|');
   if (key !== cast.shown || (key && !el.innerHTML)) {
     cast.shown = key;
@@ -140,22 +141,23 @@ function castNow() {
     el.innerHTML = !v ? '' : `<div class="castnow">
         <div class="row">${thumbHtml(v)}<div class="grow"><b><bdi>${esc(v.title || (v.id ? 'סרטון יוטיוב' : 'רשימת השמעה'))}</bdi></b>
           <small id="castText" class="${tv?.err && !w ? 'bad' : ''}"></small></div></div>
-        ${w || tv.err ? '' : `<div class="bar ltrbar"><i id="castBar"></i></div>
+        ${w || tv.err || closed ? '' : `<div class="bar ltrbar"><i id="castBar"></i></div>
         <div class="castctl">
           <button class="iconbtn" data-act="cast-seek" data-v="-10" aria-label="10 שניות אחורה">−10</button>
           <button class="iconbtn playbtn" data-act="cast-play" aria-label="${playing ? 'השהה' : 'נגן'}">${icon(playing ? 'pause' : 'play')}</button>
           <button class="iconbtn" data-act="cast-seek" data-v="10" aria-label="10 שניות קדימה">+10</button>
         </div>
         <label class="castvol">עוצמה<input id="castVol" class="slider" type="range" min="0" max="100" step="5" value="${num(tv.vol)}" style="--p:${num(tv.vol)}%"></label>`}
-        ${w ? '' : `<div class="castend">
+        ${w ? '' : closed ? '<div class="castend"><button class="btn small primary" data-act="cast-show">פתח חלון סרטון</button></div>' : `<div class="castend">
           ${'big' in tv ? `<button class="btn small ${tv.big ? 'primary' : ''}" data-act="cast-big">${tv.big ? 'הקטן וראה אימון' : 'הגדל לכל המסך'}</button>` : ''}
-          <button class="btn small" data-act="cast-stop">הסר מהמסך</button></div>`}
+          <button class="btn small" data-act="cast-stop">סגור חלון</button></div>`}
       </div>`;
   }
   if (!v) return;
   const t = tv && Math.min(tv.d || Infinity, tv.t + (tv.state === 'play' ? (Date.now() - cast.tvAt) / 1000 : 0));
   $('#castText').textContent = w ? (link.status === 'on' ? 'שולח למסך…' : 'מתחבר למסך…')
     : tv.err ? CAST_ERRORS[tv.err] || 'הסרטון לא נטען במסך. נסה שוב או בחר סרטון אחר'
+    : closed ? 'חלון הסרטון סגור, במסך רואים רק את האימון'
     : tv.muted ? 'מתנגן בלי קול, כי הדפדפן במחשב של המסך חוסם אותו'
     : tv.state === 'load' ? 'נטען במסך…'
     : tv.state === 'end' ? 'הסתיים'
@@ -211,7 +213,9 @@ Object.assign(actions, {
     cast.tv = { ...cast.tv, big };
     castNow();
   },
-  'cast-stop': () => { castCommand('stop'); cast.tv = null; castNow(); }
+  // פתיחה וסגירה של חלון הסרטון שליד האימון
+  'cast-show': () => { castCommand('show'); if (cast.tv) cast.tv = { ...cast.tv, state: 'load', err: 0 }; castNow(); },
+  'cast-stop': () => { castCommand('stop'); if (cast.tv) cast.tv = { ...cast.tv, state: 'off' }; castNow(); }
 });
 const youtubeUrl = v => (v.id ? `https://youtu.be/${v.id}${v.list ? `?list=${v.list}` : ''}` : `https://www.youtube.com/playlist?list=${v.list}`);
 

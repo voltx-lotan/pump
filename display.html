@@ -22,7 +22,7 @@
     <form id="ytForm" class="ytform">
       <input id="ytInput" type="url" class="search ltr" placeholder="הדבק קישור יוטיוב" aria-label="קישור יוטיוב">
       <button class="btn primary" type="submit">הצג</button>
-      <button class="btn" type="button" id="ytToggle">הסתר סרטון</button>
+      <button class="btn" type="button" id="ytToggle">פתח חלון סרטון</button>
     </form>
     <span class="dsound">
       <span id="soundBlocked" hidden>🔇 הדפדפן חוסם את הצליל</span>
@@ -34,9 +34,14 @@
   <main id="dmain">
     <div id="athletes"></div>
     <div id="video" hidden>
-      <div id="vplayer"></div>
-      <div id="vrest" aria-live="off"></div>
-      <button class="btn" id="vsmall" type="button">הקטן סרטון</button>
+      <div id="vbar"><span id="vtitle"></span>
+        <button class="btn" id="vbig" type="button">הגדל</button>
+        <button class="btn" id="vclose" type="button">סגור חלון</button></div>
+      <div id="vbox">
+        <div id="vplayer"></div>
+        <div id="vrest" aria-live="off"></div>
+        <button class="btn" id="vsmall" type="button">הקטן סרטון</button>
+      </div>
     </div>
   </main>
   <script src="js/exercises.js"></script>
